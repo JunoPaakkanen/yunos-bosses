@@ -6,6 +6,7 @@ import com.yuno.yunosbosses.entity.goal.MethodeAttackGoal;
 import com.yuno.yunosbosses.entity.goal.ability.DefensiveProjectileShieldAbility;
 import com.yuno.yunosbosses.item.ModItems;
 import com.yuno.yunosbosses.spell.ModSpells;
+import com.yuno.yunosbosses.util.ActiveBarrier;
 import com.yuno.yunosbosses.util.BarrierManager;
 import com.yuno.yunosbosses.util.BossCombatHelper;
 import com.yuno.yunosbosses.util.DuoModeCheckHelper;
@@ -288,7 +289,30 @@ public class MethodeEntity extends PathAwareEntity implements GeoEntity, YunosBo
      * Returns true if a defensive barrier was successfully deployed.
      */
     public boolean tryDefendAgainst(Vec3d threatOrigin) {
-        if (this.defensiveMagicCooldown > 0 || this.isDead() || !this.isAlive() || this.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
+        if (this.isDead() || !this.isAlive() || this.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
+            return false;
+        }
+
+        Vec3d toThreat = threatOrigin.subtract(this.getEyePos()).normalize();
+        if (BarrierManager.hasActiveBarrierFor(this.getUuid(), toThreat, this.getWorld().getRegistryKey())) {
+            return false;
+        }
+
+        // If Methode JUST raised a directional Hex Shield in the last 22 ticks and a second threat arrives from an uncovered angle
+        // (e.g. a player's Converging Zoltraak pincer), upgrade her defense to a Sphere Barrier!
+        for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
+            if (barrier.getOwnerUuid().equals(this.getUuid())
+                    && !barrier.isExpired()
+                    && barrier.isInDimension(this.getWorld().getRegistryKey())
+                    && !barrier.getDirection().equals(Vec3d.ZERO)) {
+                if (barrier.getCurrentTicks() <= 22 && barrier.getDirection().normalize().dotProduct(toThreat) <= 0.55) {
+                    this.defensiveMagicCooldown = 0;
+                    return deploySphereBarrier();
+                }
+            }
+        }
+
+        if (this.defensiveMagicCooldown > 0) {
             return false;
         }
 
@@ -302,7 +326,6 @@ public class MethodeEntity extends PathAwareEntity implements GeoEntity, YunosBo
             );
 
             if (!incomingProjectiles.isEmpty()) {
-                Vec3d toThreat = threatOrigin.subtract(this.getEyePos()).normalize();
                 for (ProjectileEntity p : incomingProjectiles) {
                     Vec3d toProj = p.getPos().subtract(this.getEyePos()).normalize();
                     if (toThreat.dotProduct(toProj) < 0.65) {
@@ -310,11 +333,6 @@ public class MethodeEntity extends PathAwareEntity implements GeoEntity, YunosBo
                     }
                 }
             }
-        }
-
-        Vec3d toThreat = threatOrigin.subtract(this.getEyePos()).normalize();
-        if (BarrierManager.hasActiveBarrierFor(this.getUuid(), toThreat)) {
-            return false;
         }
 
         // Snap Methode's look directly towards the incoming threat
