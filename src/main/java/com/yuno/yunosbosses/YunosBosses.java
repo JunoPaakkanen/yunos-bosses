@@ -22,6 +22,7 @@ import com.yuno.yunosbosses.world.ModGameRules;
 import com.yuno.yunosbosses.world.ModLootTableModifiers;
 import net.fabricmc.api.ModInitializer;
 
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -82,6 +83,14 @@ public class YunosBosses implements ModInitializer {
 				BarrierManager.tick(world);
 				SimpleDomainManager.tick(world);
 			}
+		});
+
+		// Restore active domain blocks/entities and clear static state when a world or server stops
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			BarrierManager.onServerStopping(server);
+			DomainClashManager.onServerStopping();
+			SimpleDomainManager.clearServer();
+			DelayedServerEffects.clear();
 		});
 
 		// Stop block breaking when transformed

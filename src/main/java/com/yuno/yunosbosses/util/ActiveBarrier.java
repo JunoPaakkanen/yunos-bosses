@@ -2,8 +2,10 @@ package com.yuno.yunosbosses.util;
 
 import com.yuno.yunosbosses.spell.implementation.misc.DomainExpansion;
 import net.minecraft.entity.Entity;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -22,12 +24,13 @@ public class ActiveBarrier {
     private final BiConsumer<Entity, ActiveBarrier> domainEffect;
     private final DomainExpansion domainExpansion;
     private final boolean openBarrier;
+    private final RegistryKey<World> dimension;
     private boolean furnaceCueSent = false;
     private int domainBlockCursor = 0;
     private boolean clashing = false;
     private final Set<UUID> capturedPlayers = new HashSet<>();
 
-    public ActiveBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int duration, float radius, Identifier texture, BiConsumer<Entity, ActiveBarrier> domainEffect, DomainExpansion domainExpansion, boolean openBarrier) {
+    public ActiveBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int duration, float radius, Identifier texture, BiConsumer<Entity, ActiveBarrier> domainEffect, DomainExpansion domainExpansion, boolean openBarrier, RegistryKey<World> dimension) {
         this.ownerUuid = ownerUuid;
         this.position = position;
         this.direction = direction;
@@ -38,15 +41,24 @@ public class ActiveBarrier {
         this.domainExpansion = domainExpansion;
         this.radius = radius;
         this.openBarrier = openBarrier;
+        this.dimension = dimension;
+    }
+
+    public ActiveBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int duration, float radius, Identifier texture, BiConsumer<Entity, ActiveBarrier> domainEffect, DomainExpansion domainExpansion, boolean openBarrier) {
+        this(ownerUuid, position, direction, duration, radius, texture, domainEffect, domainExpansion, openBarrier, null);
     }
 
     public ActiveBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int duration, float radius, Identifier texture, BiConsumer<Entity, ActiveBarrier> domainEffect, DomainExpansion domainExpansion) {
         this(ownerUuid, position, direction, duration, radius, texture, domainEffect, domainExpansion,
-                domainExpansion != null && domainExpansion.isOpenBarrier());
+                domainExpansion != null && domainExpansion.isOpenBarrier(), null);
+    }
+
+    public ActiveBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int duration, Identifier texture, BiConsumer<Entity, ActiveBarrier> domainEffect, float radius, RegistryKey<World> dimension) {
+        this(ownerUuid, position, direction, duration, radius, texture, domainEffect, null, false, dimension);
     }
 
     public ActiveBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int duration, Identifier texture, BiConsumer<Entity, ActiveBarrier> domainEffect, float radius) {
-        this(ownerUuid, position, direction, duration, radius, texture, domainEffect, null, false);
+        this(ownerUuid, position, direction, duration, radius, texture, domainEffect, null, false, null);
     }
 
     public void tick() {
@@ -71,9 +83,13 @@ public class ActiveBarrier {
     public Identifier getTexture() { return this.texture; }
     public BiConsumer<Entity, ActiveBarrier> getDomainEffect() { return this.domainEffect; }
     public DomainExpansion getDomainExpansion() { return this.domainExpansion; }
+    public RegistryKey<World> getDimension() { return this.dimension; }
+    public boolean isInDimension(RegistryKey<World> worldKey) {
+        return this.dimension != null && this.dimension.equals(worldKey);
+    }
     public float getRadius() {
         if (this.radius <= 0.0F && !this.direction.equals(Vec3d.ZERO)) {
-            return 1.6F;
+            return 1.15F;
         }
         return this.radius;
     }

@@ -1,6 +1,6 @@
 package com.yuno.yunosbosses.spell.implementation.offensive;
 
-import com.yuno.yunosbosses.animation.ModAnimations;
+import com.yuno.yunosbosses.animation.ModAnimationIds;
 import com.yuno.yunosbosses.binding_vow.BindingVowManager;
 import com.yuno.yunosbosses.binding_vow.ModBindingVows;
 import com.yuno.yunosbosses.component.ModEntityComponents;
@@ -90,7 +90,7 @@ public class Shrine extends Spell {
 
             boolean hasFurnaceVow = BindingVowManager.hasVow(caster, ModBindingVows.FURNACE);
 
-            ActiveBarrier activeBarrier = BarrierManager.getActiveDomainBarrier(caster.getUuid());
+            ActiveBarrier activeBarrier = BarrierManager.getActiveDomainBarrier(caster.getUuid(), world.getRegistryKey());
             boolean insideShrineDomain = activeBarrier != null &&
                     activeBarrier.getDomainExpansion() instanceof DomainExpansionShrine &&
                     activeBarrier.getPosition().distanceTo(caster.getPos()) <= activeBarrier.getRadius();
@@ -141,7 +141,7 @@ public class Shrine extends Spell {
         final float effectivePotency = finalPotency;
 
         // 1. Trigger player drawing animation across nearby clients and the caster
-        Identifier animId = ModAnimations.FLAME_ARROW_ANIM;
+        Identifier animId = ModAnimationIds.FLAME_ARROW_ANIM;
         if (caster instanceof ServerPlayerEntity serverPlayer) {
             ServerPlayNetworking.send(serverPlayer, new PlayerAnimationPayload(caster.getUuid(), animId));
         }
@@ -478,6 +478,9 @@ public class Shrine extends Spell {
 
                 boolean hitBarrier = false;
                 for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
+                    if (barrier.isExpired() || !barrier.isInDimension(serverWorld.getRegistryKey())) {
+                        continue;
+                    }
                     boolean isSphere = barrier.getDirection().equals(Vec3d.ZERO);
                     if (!isSphere && barrier.getOwnerUuid().equals(caster.getUuid())) {
                         continue;
@@ -603,8 +606,15 @@ public class Shrine extends Spell {
         int meter = component.getMeter(this);
 
         if (hasFurnaceVow) {
-            ActiveBarrier activeBarrier = BarrierManager.getActiveDomainBarrier(player.getUuid());
-            if (activeBarrier != null && activeBarrier.getDomainExpansion() instanceof DomainExpansionShrine) {
+            ActiveBarrier activeBarrier;
+            if (player.getWorld().isClient()) {
+                activeBarrier = BarrierManager.getActiveClientBarrier(player.getUuid(), DomainExpansionShrine.SHRINE_TEXTURE);
+            } else {
+                ActiveBarrier serverBarrier = BarrierManager.getActiveDomainBarrier(player.getUuid(), player.getWorld().getRegistryKey());
+                activeBarrier = (serverBarrier != null && serverBarrier.getDomainExpansion() instanceof DomainExpansionShrine)
+                        ? serverBarrier : null;
+            }
+            if (activeBarrier != null) {
                 int remaining = activeBarrier.getMaxTicks() - activeBarrier.getCurrentTicks();
                 if (remaining <= 160 && remaining > 0) {
                     if (remaining > 135) {

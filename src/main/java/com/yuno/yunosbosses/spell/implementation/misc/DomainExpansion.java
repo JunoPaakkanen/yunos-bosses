@@ -127,8 +127,11 @@ public abstract class DomainExpansion extends Spell {
             // Domain creation hook
             onDomainCreated((ServerWorld) world, caster, pos);
 
-            // Create the barrier
-            ActiveBarrier activeBarrier = new ActiveBarrier(caster.getUuid(), pos, Vec3d.ZERO, lifetime, radius, texture, this::onDomainEffect, this, isOpenBarrier);
+            // Create the barrier bound to the caster's current dimension
+            ActiveBarrier activeBarrier = new ActiveBarrier(
+                    caster.getUuid(), pos, Vec3d.ZERO, lifetime, radius, texture,
+                    this::onDomainEffect, this, isOpenBarrier, world.getRegistryKey()
+            );
             if (!isOpenBarrier) {
                 // Record all entities currently inside the domain as captured
                 Box box = new Box(pos.subtract(radius + 2.0, radius + 2.0, radius + 2.0), pos.add(radius + 2.0, radius + 2.0, radius + 2.0));
@@ -209,7 +212,10 @@ public abstract class DomainExpansion extends Spell {
                     int targetZ = centerPos.getZ() + z;
                     BlockPos floorPos = new BlockPos(targetX, floorY, targetZ);
 
-                    world.setBlockState(floorPos, floorState, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+                    // Never overwrite unbreakable blocks (Bedrock, End Portal Frames, Command Blocks, etc.)
+                    if (world.getBlockState(floorPos).getHardness(world, floorPos) >= 0.0f) {
+                        world.setBlockState(floorPos, floorState, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+                    }
                 }
             }
         }
@@ -227,18 +233,21 @@ public abstract class DomainExpansion extends Spell {
             if ((dx * dx) + (dz * dz) <= (radius * radius)) {
                 double targetSpawnY = floorY + 1.0;
 
-                // Clear a tiny 2-block safety bubble for the entity, so they don't suffocate
+                // Clear a tiny 2-block safety bubble for the entity, without breaking unbreakable blocks
                 BlockPos entityPos = BlockPos.ofFloored(entity.getX(), targetSpawnY, entity.getZ());
-                world.setBlockState(entityPos, airState, Block.NOTIFY_LISTENERS);
-                world.setBlockState(entityPos.up(), airState, Block.NOTIFY_LISTENERS);
+                BlockPos headPos = entityPos.up();
+                if (world.getBlockState(entityPos).getHardness(world, entityPos) >= 0.0f) {
+                    world.setBlockState(entityPos, airState, Block.NOTIFY_LISTENERS);
+                }
+                if (world.getBlockState(headPos).getHardness(world, headPos) >= 0.0f) {
+                    world.setBlockState(headPos, airState, Block.NOTIFY_LISTENERS);
+                }
 
                 entity.setVelocity(entity.getVelocity().x, 0, entity.getVelocity().z);
                 entity.velocityModified = true;
 
                 entity.teleport((ServerWorld) world, entity.getX(), targetSpawnY, entity.getZ(),
                         java.util.Collections.emptySet(), entity.getYaw(), entity.getPitch(), false);
-
-                System.out.println("Teleported " + entity.getName().getString() + " to " + targetSpawnY);
             }
         }
     }

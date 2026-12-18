@@ -680,8 +680,13 @@ public class DefensiveMagicRenderer {
         long time = context.world().getTime();
         int pulsingAlpha = (int) (150 + 60 * Math.sin(time * 0.3));
 
-        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-context.camera().getYaw()));
-        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(context.camera().getPitch()));
+        // Lock orientation in 3D space based on the barrier's fixed cast direction
+        double horizDist = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
+        float shieldYaw = (float) (Math.atan2(dir.z, dir.x) * (180.0 / Math.PI)) - 90.0F;
+        float shieldPitch = (float) (-(Math.atan2(dir.y, horizDist) * (180.0 / Math.PI)));
+
+        matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-shieldYaw));
+        matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(shieldPitch));
 
         // Draw the Hexagonal Grid
         VertexConsumer buffer = consumers.getBuffer(RenderLayer.getEntityTranslucent(HEX_TEXTURE, false));

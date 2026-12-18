@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class DelayedServerEffects {
-    private static final List<DelayedTask> TASKS= new ArrayList<>();
+    private static final List<DelayedTask> TASKS = new ArrayList<>();
 
     private record DelayedTask(int remainingTicks, Runnable action) {}
 
@@ -12,10 +12,14 @@ public class DelayedServerEffects {
         TASKS.add(new DelayedTask(ticks, action));
     }
 
+    public static void clear() {
+        TASKS.clear();
+    }
+
     public static void tick() {
-        for (int i = TASKS.size() -1; i >= 0; i--) {
+        for (int i = TASKS.size() - 1; i >= 0; i--) {
             DelayedTask task = TASKS.get(i);
-            int nextTicks = task.remainingTicks -1;
+            int nextTicks = task.remainingTicks - 1;
 
             if (nextTicks <= 0) {
                 task.action.run();

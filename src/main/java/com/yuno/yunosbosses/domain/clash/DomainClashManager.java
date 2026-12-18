@@ -67,6 +67,12 @@ public class DomainClashManager {
     // Technique burnout tracker: UUID -> remaining ticks
     private static final Map<UUID, Integer> BURNOUT_MAP = new ConcurrentHashMap<>();
 
+    public static void onServerStopping() {
+        PENDING_CASTS.clear();
+        ACTIVE_CLASHES.clear();
+        BURNOUT_MAP.clear();
+    }
+
     // --- BURNOUT MANAGEMENT ---
 
     public static boolean hasBurnout(UUID uuid) {
@@ -548,10 +554,13 @@ public class DomainClashManager {
             return true;
         }
 
-        // 4. Search for overlapping ACTIVE barrier in the clash reaction window
+        // 4. Search for overlapping ACTIVE barrier in the same dimension
         ActiveBarrier overlappingBarrier = null;
         for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
-            if (!barrier.getOwnerUuid().equals(casterUuid) && barrier.getDomainExpansion() != null && !barrier.isExpired()) {
+            if (!barrier.getOwnerUuid().equals(casterUuid)
+                    && barrier.getDomainExpansion() != null
+                    && !barrier.isExpired()
+                    && barrier.isInDimension(world.getRegistryKey())) {
                 double dist = newCenter.distanceTo(barrier.getPosition());
                 if (dist <= (radius + barrier.getRadius() + 6.0)) {
                     overlappingBarrier = barrier;
@@ -663,7 +672,7 @@ public class DomainClashManager {
         double maxDistSq = maxDist * maxDist;
 
         for (PendingDomainCast pending : PENDING_CASTS) {
-            if (!pending.casterUuid.equals(entity.getUuid()) && pending.caster.isAlive()) {
+            if (pending.world.equals(entity.getWorld()) && !pending.casterUuid.equals(entity.getUuid()) && pending.caster.isAlive()) {
                 if (pending.castPos.squaredDistanceTo(pos) <= maxDistSq) {
                     return true;
                 }

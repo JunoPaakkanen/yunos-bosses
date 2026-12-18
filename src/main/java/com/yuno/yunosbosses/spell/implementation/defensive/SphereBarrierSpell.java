@@ -61,8 +61,8 @@ public class SphereBarrierSpell extends Spell {
 
             Vec3d pos = caster.getPos().add(0, 1.2, 0); // Center around caster torso
 
-            // Add server barrier tracking with the specific sphere barrier texture
-            BarrierManager.addBarrier(caster.getUuid(), pos, Vec3d.ZERO, lifetime, SPHERE_BARRIER_TEXTURE, radius, false);
+            // Add server barrier tracking bound to this dimension
+            BarrierManager.addBarrier(caster.getUuid(), pos, Vec3d.ZERO, lifetime, SPHERE_BARRIER_TEXTURE, radius, serverWorld.getRegistryKey());
 
             // Auditory feedback: impactful barrier activation pulse
             float pitch = switch (chargeLevel) {

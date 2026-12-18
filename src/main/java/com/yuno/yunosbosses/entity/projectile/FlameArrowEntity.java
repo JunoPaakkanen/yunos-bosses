@@ -19,6 +19,7 @@ import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.particle.ParticleEffect;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -213,8 +214,12 @@ public class FlameArrowEntity extends ProjectileEntity {
 
     private Vec3d checkBarrierCollision(Vec3d from, Vec3d to) {
         Entity owner = this.getOwner();
+        RegistryKey<World> dimension = this.getWorld().getRegistryKey();
 
         for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
+            if (barrier.isExpired() || !barrier.isInDimension(dimension)) {
+                continue;
+            }
             boolean isSphere = barrier.getDirection().equals(Vec3d.ZERO);
 
             if (!isSphere && owner != null && barrier.getOwnerUuid().equals(owner.getUuid())) {
@@ -665,8 +670,12 @@ public class FlameArrowEntity extends ProjectileEntity {
         double distToTarget = toTarget.length();
         if (distToTarget < 0.01) return false;
         Vec3d dir = toTarget.normalize();
+        RegistryKey<World> dimension = target.getWorld().getRegistryKey();
 
         for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
+            if (barrier.isExpired() || !barrier.isInDimension(dimension)) {
+                continue;
+            }
             boolean isSphere = barrier.getDirection().equals(Vec3d.ZERO);
 
             if (isSphere) {

@@ -210,14 +210,17 @@ public class KillingMagicRenderer {
                             continue;
                         }
                         Vec3d shieldPos = barrier.getPosition();
-                        float shieldRadius = barrier.getRadius() > 0 ? barrier.getRadius() : 1.6F;
+                        Vec3d shieldDir = barrier.getDirection().normalize();
+                        float shieldRadius = barrier.getRadius() > 0 ? barrier.getRadius() : 1.15F;
 
-                        Vec3d toShield = shieldPos.subtract(rayStart);
-                        double proj = toShield.dotProduct(unitDir);
-                        if (proj > 0 && proj < visualRange) {
-                            Vec3d rayPoint = rayStart.add(unitDir.multiply(proj));
-                            if (rayPoint.distanceTo(shieldPos) <= shieldRadius + 0.3) {
-                                visualRange = (float) proj;
+                        double dot = unitDir.dotProduct(shieldDir);
+                        if (dot <= -0.45) {
+                            double t = shieldPos.subtract(rayStart).dotProduct(shieldDir) / dot;
+                            if (t > 0 && t < visualRange) {
+                                Vec3d intersectPoint = rayStart.add(unitDir.multiply(t));
+                                if (intersectPoint.distanceTo(shieldPos) <= shieldRadius) {
+                                    visualRange = (float) t;
+                                }
                             }
                         }
                     }

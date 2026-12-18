@@ -1,6 +1,5 @@
 package com.yuno.yunosbosses.util;
 
-import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.domain.clash.DomainClashManager;
 import com.yuno.yunosbosses.entity.projectile.FlameArrowEntity;
 import com.yuno.yunosbosses.network.RemoveBarrierPayload;
@@ -13,9 +12,10 @@ import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -36,12 +36,23 @@ public class BarrierManager {
     public static final List<ActiveBarrier> ACTIVE_BARRIERS = new CopyOnWriteArrayList<>(); // SERVER
     public static final List<ActiveBarrier> ACTIVE_BARRIERS_CLIENT = new CopyOnWriteArrayList<>(); // CLIENT
 
-    // Add barrier to ACTIVE_BARRIERS
+    // Add server-side barrier bound to a specific dimension
+    public static void addBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int maxTicks, Identifier texture, float radius, RegistryKey<World> dimension) {
+        ACTIVE_BARRIERS.add(new ActiveBarrier(ownerUuid, position, direction, maxTicks, texture, (entity, barrier) -> {}, radius, dimension));
+    }
+
+    // Add server-side barrier with default hex texture bound to a specific dimension
+    public static void addBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int maxTicks, float radius, RegistryKey<World> dimension) {
+        Identifier hexTexture = Identifier.of("yunosbosses", "textures/effect/magical_hexagon.png");
+        addBarrier(ownerUuid, position, direction, maxTicks, hexTexture, radius, dimension);
+    }
+
+    // Add barrier to ACTIVE_BARRIERS (client or legacy server overload)
     public static void addBarrier(UUID ownerUuid, Vec3d position, Vec3d direction, int maxTicks, Identifier texture, float radius, boolean isClient) {
         if (isClient) {
             ACTIVE_BARRIERS_CLIENT.add(new ActiveBarrier(ownerUuid, position, direction, maxTicks, texture, null, radius));
         } else {
-            ACTIVE_BARRIERS.add(new ActiveBarrier(ownerUuid, position, direction, maxTicks, texture, (entity, barrier) -> {}, radius));
+            ACTIVE_BARRIERS.add(new ActiveBarrier(ownerUuid, position, direction, maxTicks, texture, (entity, barrier) -> {}, radius, World.OVERWORLD));
         }
     }
 
@@ -57,6 +68,36 @@ public class BarrierManager {
     public static void removeBarrierClient(UUID ownerUuid) {
         if (ownerUuid == null) return;
         ACTIVE_BARRIERS_CLIENT.removeIf(barrier -> barrier.getOwnerUuid().equals(ownerUuid));
+    }
+
+    /**
+     * Clears all client-side barriers (e.g., on server disconnect).
+     */
+    public static void clearClientBarriers() {
+        ACTIVE_BARRIERS_CLIENT.clear();
+    }
+
+    /**
+     * Cleans up all active domains and clears server-side barrier state on server shutdown.
+     * Prevents unbreakable domain floor blocks and orphaned shrine/eye entities from persisting in saved chunks.
+     */
+    public static void onServerStopping(MinecraftServer server) {
+        List<ActiveBarrier> snapshot = new ArrayList<>(ACTIVE_BARRIERS);
+        ACTIVE_BARRIERS.clear();
+        if (server == null) return;
+
+        for (ActiveBarrier barrier : snapshot) {
+            barrier.expire();
+            if (barrier.getDomainExpansion() != null) {
+                ServerWorld targetWorld = barrier.getDimension() != null
+                        ? server.getWorld(barrier.getDimension())
+                        : server.getOverworld();
+                if (targetWorld != null) {
+                    barrier.getDomainExpansion().removeDomainFloor(targetWorld, barrier);
+                    barrier.getDomainExpansion().onDomainRemoved(targetWorld, barrier);
+                }
+            }
+        }
     }
 
     /**
@@ -109,7 +150,13 @@ public class BarrierManager {
         }
 
         for (ActiveBarrier barrier : toDestroy) {
-            destroyDomain(barrier, world);
+            ServerWorld targetWorld = (barrier.getDimension() != null && world.getServer() != null)
+                    ? world.getServer().getWorld(barrier.getDimension())
+                    : world;
+            if (targetWorld == null) {
+                targetWorld = world;
+            }
+            destroyDomain(barrier, targetWorld);
         }
 
         DomainClashManager.handleEntityDeath(owner, world);
@@ -122,12 +169,14 @@ public class BarrierManager {
         for (int i = listToTick.size() - 1; i >= 0; i--) {
             if (i >= listToTick.size()) continue;
             ActiveBarrier barrier = listToTick.get(i);
-            if (world.isClient || (world instanceof ServerWorld sw && sw.getRegistryKey() == World.OVERWORLD)) {
-                barrier.tick();
-            }
 
-            // Blocking, Physics and Domain logic (Server-side)
+            // Blocking, Physics and Domain logic (Server-side, strictly scoped to barrier's own dimension)
             if (!world.isClient && world instanceof ServerWorld serverWorld) {
+                if (!barrier.isInDimension(serverWorld.getRegistryKey())) {
+                    continue;
+                }
+                barrier.tick();
+
                 if (barrier.getDirection().equals(Vec3d.ZERO)) {
                     double radius = barrier.getRadius();
                     boolean isOpen = barrier.isOpenBarrier();
@@ -173,6 +222,8 @@ public class BarrierManager {
                     Box hexBox = Box.from(barrier.getPosition()).expand(2.2F);
                     handleProjectiles(world, barrier, hexBox, 2.2, false);
                 }
+            } else if (world.isClient) {
+                barrier.tick();
             }
 
             if (barrier.isExpired()) {
@@ -252,20 +303,24 @@ public class BarrierManager {
                 }
             } else {
                 Vec3d shieldDir = barrier.getDirection().normalize();
+                float shieldRadius = barrier.getRadius() > 0 ? barrier.getRadius() : 1.15F;
                 Vec3d toProj = projPos.subtract(barrierPos);
-                double dist = toProj.length();
 
-                // Check distance to shield center
-                if (dist > 1.5) {
+                // Planar disk check: distance along normal and radial distance on plane
+                double planeDist = toProj.dotProduct(shieldDir);
+                Vec3d projOnPlane = toProj.subtract(shieldDir.multiply(planeDist));
+                double radialDist = projOnPlane.length();
+
+                if (radialDist > shieldRadius + 0.25 || Math.abs(planeDist) > 0.75) {
                     return;
                 }
 
-                // Check projectile velocity direction: ignore projectiles moving away from the shield
+                // Check projectile velocity direction: must be travelling against the shield face
                 Vec3d motion = projectile.getVelocity();
                 if (motion.lengthSquared() > 0.01) {
                     double approachDot = motion.normalize().dotProduct(shieldDir);
-                    if (approachDot > 0.35 && dist > 1.0) {
-                        return; // Moving away from the shield
+                    if (approachDot > -0.35) {
+                        return; // Not hitting the front face of the hex shield
                     }
                 }
             }
@@ -339,16 +394,54 @@ public class BarrierManager {
         return null;
     }
 
+    /**
+     * Gets the active Domain Expansion barrier owned by the given entity UUID in the specified dimension.
+     */
+    public static ActiveBarrier getActiveDomainBarrier(UUID playerUuid, RegistryKey<World> dimension) {
+        for (ActiveBarrier barrier : ACTIVE_BARRIERS) {
+            if (barrier.getOwnerUuid().equals(playerUuid)
+                    && barrier.getDomainExpansion() != null
+                    && !barrier.isExpired()
+                    && barrier.isInDimension(dimension)) {
+                return barrier;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets the active client-side barrier owned by the given UUID matching the specified texture.
+     * Safe for dedicated-server multiplayer HUD rendering.
+     */
+    public static ActiveBarrier getActiveClientBarrier(UUID ownerUuid, Identifier texture) {
+        if (ownerUuid == null) return null;
+        for (ActiveBarrier barrier : ACTIVE_BARRIERS_CLIENT) {
+            if (barrier.getOwnerUuid().equals(ownerUuid)
+                    && !barrier.isExpired()
+                    && (texture == null || texture.equals(barrier.getTexture()))) {
+                return barrier;
+            }
+        }
+        return null;
+    }
+
     // Checks if an owner already has an active barrier covering a specific direction
     public static boolean hasActiveBarrierFor(UUID ownerUuid, Vec3d direction) {
+        return hasActiveBarrierFor(ownerUuid, direction, null);
+    }
+
+    public static boolean hasActiveBarrierFor(UUID ownerUuid, Vec3d direction, RegistryKey<World> dimension) {
         for (ActiveBarrier barrier : ACTIVE_BARRIERS) {
             if (barrier.getOwnerUuid().equals(ownerUuid) && !barrier.isExpired()) {
+                if (dimension != null && !barrier.isInDimension(dimension)) {
+                    continue;
+                }
                 if (barrier.getDirection().equals(Vec3d.ZERO)) {
                     return true;
                 }
                 if (direction != null) {
                     double dot = barrier.getDirection().normalize().dotProduct(direction.normalize());
-                    if (dot > 0.35) {
+                    if (dot > 0.55) {
                         return true;
                     }
                 }

@@ -103,6 +103,14 @@ public class SimpleDomainManager {
         ACTIVE_SIMPLE_DOMAINS_CLIENT.removeIf(inst -> inst.getCasterUuid().equals(casterUuid));
     }
 
+    public static void clearServer() {
+        ACTIVE_SIMPLE_DOMAINS.clear();
+    }
+
+    public static void clearClient() {
+        ACTIVE_SIMPLE_DOMAINS_CLIENT.clear();
+    }
+
     public static void tickClient() {
         for (int i = ACTIVE_SIMPLE_DOMAINS_CLIENT.size() - 1; i >= 0; i--) {
             if (i >= ACTIVE_SIMPLE_DOMAINS_CLIENT.size()) continue;

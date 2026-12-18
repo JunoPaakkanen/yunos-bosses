@@ -1,6 +1,6 @@
 package com.yuno.yunosbosses.spell.implementation.misc;
 
-import com.yuno.yunosbosses.animation.ModAnimations;
+import com.yuno.yunosbosses.animation.ModAnimationIds;
 import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.component.SpellComponent;
 import com.yuno.yunosbosses.domain.clash.DomainClashManager;
@@ -62,7 +62,7 @@ public class DomainExpansionShrine extends DomainExpansion {
         super(id, castAnimation, rarity);
     }
 
-    public static final Identifier castAnimation = ModAnimations.DOMAIN_EXPANSION_SHRINE_ANIM;
+    public static final Identifier castAnimation = ModAnimationIds.DOMAIN_EXPANSION_SHRINE_ANIM;
 
 
     @Override
@@ -159,7 +159,10 @@ public class DomainExpansionShrine extends DomainExpansion {
 
         DomainShrineEntity targetShrine = null;
         for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
-            if (barrier.getOwnerUuid().equals(caster.getUuid()) && barrier.getDomainExpansion() == this) {
+            if (!barrier.isExpired()
+                    && barrier.isInDimension(world.getRegistryKey())
+                    && barrier.getOwnerUuid().equals(caster.getUuid())
+                    && barrier.getDomainExpansion() == this) {
                 Box searchBox = Box.from(barrier.getPosition()).expand(barrier.getRadius());
                 List<DomainShrineEntity> shrines = world.getEntitiesByClass(
                         DomainShrineEntity.class,
@@ -209,7 +212,7 @@ public class DomainExpansionShrine extends DomainExpansion {
         }
         final float finalPotency = potency;
 
-        Identifier animId = ModAnimations.FLAME_ARROW_ANIM;
+        Identifier animId = ModAnimationIds.FLAME_ARROW_ANIM;
         if (caster instanceof ServerPlayerEntity serverPlayer) {
             ServerPlayNetworking.send(serverPlayer, new PlayerAnimationPayload(caster.getUuid(), animId));
         }

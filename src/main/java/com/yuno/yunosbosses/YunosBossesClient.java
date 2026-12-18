@@ -20,18 +20,34 @@ import com.zigythebird.playeranim.animation.PlayerAnimationController;
 import com.zigythebird.playeranim.api.PlayerAnimationAccess;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.particle.v1.ParticleFactoryRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 
 public class YunosBossesClient implements ClientModInitializer {
+    private static RegistryKey<World> lastClientDimension = null;
+
+    private static void resetClientWorldState(MinecraftClient client) {
+        BarrierManager.clearClientBarriers();
+        SimpleDomainManager.clearClient();
+        BeamManager.clear();
+        DomainCutsceneManager.cancelCutscene();
+        DomainClashClient.reset();
+        ShaderManager.flashTicks = 0;
+        ShaderManager.clearDomainShaders(client);
+    }
+
     @Override
     public void onInitializeClient() {
         // Register keybindings
@@ -80,9 +96,23 @@ public class YunosBossesClient implements ClientModInitializer {
         // Register shader manager
         ShaderManager.register();
 
+        // Clear all client-side barrier, effect, and shader state on disconnect
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            client.execute(() -> {
+                lastClientDimension = null;
+                resetClientWorldState(client);
+            });
+        });
+
         // Client tick event that runs 20 times per second
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.world != null) {
+                RegistryKey<World> currentDimension = client.world.getRegistryKey();
+                if (lastClientDimension != null && !lastClientDimension.equals(currentDimension)) {
+                    resetClientWorldState(client);
+                }
+                lastClientDimension = currentDimension;
+
                 boolean isFrozen = client.world.getTickManager().isFrozen();
                 boolean isPaused = client.isPaused();
                 if (!isFrozen && !isPaused) {

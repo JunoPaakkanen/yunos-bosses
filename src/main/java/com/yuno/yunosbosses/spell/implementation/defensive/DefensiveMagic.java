@@ -25,7 +25,7 @@ public class DefensiveMagic extends Spell {
     @Override
     public void cast(World world, LivingEntity caster, ItemStack staff) {
         if (!world.isClient) {
-            float shieldRadius = 1.6F;
+            float shieldRadius = 1.15F;
             int lifetime = 40;
 
             // Get the caster look vector and determine barrier position
@@ -38,8 +38,8 @@ public class DefensiveMagic extends Spell {
             world.playSound(null, barrierPos.x, barrierPos.y, barrierPos.z,
                     SoundEvents.ITEM_SHIELD_BLOCK, SoundCategory.PLAYERS, 0.8F, 1.8F);
 
-            // Add to BarrierManager
-            BarrierManager.addBarrier(caster.getUuid(), barrierPos, look, lifetime, hexTexture, shieldRadius, false);
+            // Add to BarrierManager bound to the caster's dimension
+            BarrierManager.addBarrier(caster.getUuid(), barrierPos, look, lifetime, hexTexture, shieldRadius, world.getRegistryKey());
 
             // Send Packet to Client for rendering if the caster is a player
             if (caster instanceof ServerPlayerEntity player) {
@@ -73,6 +73,6 @@ public class DefensiveMagic extends Spell {
 
     @Override
     public float getManaCost(LivingEntity caster) {
-        return 30.0F;
+        return 12.0F;
     }
 }

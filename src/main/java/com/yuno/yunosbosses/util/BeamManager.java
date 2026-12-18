@@ -19,6 +19,10 @@ public class BeamManager {
         ACTIVE_BEAMS.add(new ActiveBeam(ownerUuid, start, range, 20, Math.max(1, maxTicks - 20), 0.4F, useCustomStart, direction));
     }
 
+    public static void clear() {
+        ACTIVE_BEAMS.clear();
+    }
+
     public static void tick() {
         for (int i = ACTIVE_BEAMS.size() - 1; i >= 0; i--) {
             ActiveBeam beam = ACTIVE_BEAMS.get(i);
