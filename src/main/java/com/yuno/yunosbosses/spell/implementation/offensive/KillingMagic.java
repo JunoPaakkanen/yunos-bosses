@@ -1,6 +1,7 @@
 package com.yuno.yunosbosses.spell.implementation.offensive;
 
 import com.yuno.yunosbosses.entity.YunosBossEntity;
+import com.yuno.yunosbosses.entity.character.FernEntity;
 import com.yuno.yunosbosses.entity.character.MethodeEntity;
 import com.yuno.yunosbosses.item.custom.StaffItem;
 import com.yuno.yunosbosses.network.BeamPayload;
@@ -22,6 +23,7 @@ import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.BlockStateParticleEffect;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -76,7 +78,7 @@ public class KillingMagic extends Spell {
                 maxRange = 70;
                 delay = 8;
                 durationTicks = 30;
-                baseDamage = 60.0F;
+                baseDamage = 50.0F;
                 beamRadius = 1.15F;
                 damageRadius = 2.2F;
                 tunnelRadius = 2.2F;
@@ -89,7 +91,7 @@ public class KillingMagic extends Spell {
                 maxRange = 45;
                 delay = 6;
                 durationTicks = 22;
-                baseDamage = 30.0F;
+                baseDamage = 25.0F;
                 beamRadius = 0.68F;
                 damageRadius = 1.4F;
                 tunnelRadius = 1.4F;
@@ -180,7 +182,7 @@ public class KillingMagic extends Spell {
         Vec3d firingDir = customDirection != null ? customDirection : caster.getRotationVector();
         Vec3d firingOrigin = useCustomStart ? start : caster.getEyePos().add(firingDir.multiply(1.0));
 
-        // Alert reactive defenders (like Methode) in the firing line so they can raise shields in response
+        // Alert reactive defenders (like Methode and Fern) in the firing line so they can raise shields in response
         notifyDefenders(world, caster, firingOrigin, firingDir, maxRange);
 
         Runnable fireAction = () -> {
@@ -208,7 +210,7 @@ public class KillingMagic extends Spell {
     }
 
     /**
-     * Alerts potential defenders (such as Methode) in the line of fire so they can react and raise shields.
+     * Alerts potential defenders (such as Methode and Fern) in the line of fire so they can react and raise shields.
      */
     public static void notifyDefenders(World world, LivingEntity caster, Vec3d origin, Vec3d direction, int maxRange) {
         if (!(world instanceof ServerWorld serverWorld)) return;
@@ -236,6 +238,8 @@ public class KillingMagic extends Spell {
                 if (perpDist <= (defender.getWidth() / 2.0) + 2.0) {
                     if (defender instanceof MethodeEntity methode) {
                         methode.tryDefendAgainst(origin);
+                    } else if (defender instanceof FernEntity fern) {
+                        fern.tryDefendAgainst(origin);
                     }
                 }
             }
@@ -243,13 +247,13 @@ public class KillingMagic extends Spell {
     }
 
     /**
-     * Checks if a point along the beam ray collides with an active barrier.
+     * Checks if a point along the beam ray collides with an active barrier in the given dimension.
      * Spherical barriers block beams from inside and outside, even for the owner.
-     * Hex barriers allow the owner to fire through them, but block everyone else.
+     * Hex barriers allow the owner to fire through them, but block everyone else if oriented against the beam.
      */
-    public static ActiveBarrier findCollidingBarrier(Vec3d currentPoint, Vec3d unitDir, Vec3d origin, UUID casterUuid) {
+    public static ActiveBarrier findCollidingBarrier(Vec3d currentPoint, Vec3d unitDir, Vec3d origin, UUID casterUuid, RegistryKey<World> dimension) {
         for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
-            if (barrier.isExpired()) continue;
+            if (barrier.isExpired() || !barrier.isInDimension(dimension)) continue;
 
             boolean isSphere = barrier.getDirection().equals(Vec3d.ZERO);
 
@@ -284,20 +288,26 @@ public class KillingMagic extends Spell {
 
                 Vec3d shieldPos = barrier.getPosition();
                 Vec3d shieldDir = barrier.getDirection().normalize();
-                float shieldRadius = barrier.getRadius() > 0 ? barrier.getRadius() : 1.6F;
+                float shieldRadius = barrier.getRadius() > 0 ? barrier.getRadius() : 1.15F;
 
-                // Check distance to the shield disk plane and radial distance from shield center
-                double planeDist = currentPoint.subtract(shieldPos).dotProduct(shieldDir);
-                Vec3d projOnPlane = currentPoint.subtract(shieldDir.multiply(planeDist));
-                double radialDist = projOnPlane.distanceTo(shieldPos);
-
-                if (radialDist <= shieldRadius + 0.3 && Math.abs(planeDist) <= 0.6) {
-                    return barrier;
+                // Must hit the frontal face of the directional hex shield (~63 degree cone)
+                double dot = unitDir.dotProduct(shieldDir);
+                if (dot > -0.45) {
+                    continue;
                 }
 
-                // Fallback check against shield position center
-                if (currentPoint.distanceTo(shieldPos) <= shieldRadius + 0.3) {
-                    return barrier;
+                // Exact ray-plane intersection distance from origin
+                double t = shieldPos.subtract(origin).dotProduct(shieldDir) / dot;
+                if (t <= 0) {
+                    continue;
+                }
+
+                double currentDist = currentPoint.distanceTo(origin);
+                if (Math.abs(currentDist - t) <= 0.45) {
+                    Vec3d intersectPoint = origin.add(unitDir.multiply(t));
+                    if (intersectPoint.distanceTo(shieldPos) <= shieldRadius) {
+                        return barrier;
+                    }
                 }
             }
         }
@@ -305,15 +315,13 @@ public class KillingMagic extends Spell {
     }
 
     /**
-     * Determines whether an entity is currently protected by an active barrier.
+     * Determines whether an entity is currently protected by an active barrier in the given dimension.
      * Spherical barriers block beams from crossing inside/outside boundaries for everyone.
-     * Hex barriers allow only the owner to fire through them.
+     * Hex barriers allow only the owner to fire through them and require proper directional alignment.
      */
-    public static boolean isEntityProtectedByBarrier(Entity entity, Vec3d origin, Vec3d unitDir, UUID casterUuid) {
-        UUID entityUuid = entity.getUuid();
-
+    public static boolean isEntityProtectedByBarrier(Entity entity, Vec3d origin, Vec3d unitDir, UUID casterUuid, RegistryKey<World> dimension) {
         for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
-            if (barrier.isExpired()) continue;
+            if (barrier.isExpired() || !barrier.isInDimension(dimension)) continue;
 
             // 1. Hex Barrier (DefensiveMagic)
             if (!barrier.getDirection().equals(Vec3d.ZERO)) {
@@ -322,18 +330,25 @@ public class KillingMagic extends Spell {
                     continue;
                 }
 
-                // For non-owner casters, check if the hex barrier is positioned between caster origin and the entity
                 Vec3d shieldPos = barrier.getPosition();
-                Vec3d toShield = shieldPos.subtract(origin);
-                Vec3d toEntity = entity.getEyePos().subtract(origin);
+                Vec3d shieldDir = barrier.getDirection().normalize();
+                float shieldRadius = barrier.getRadius() > 0 ? barrier.getRadius() : 1.15F;
 
-                double shieldProj = toShield.dotProduct(unitDir);
+                // Shield must be angled against the incoming beam
+                double dot = unitDir.dotProduct(shieldDir);
+                if (dot > -0.45) {
+                    continue;
+                }
+
+                // Ray-plane intersection distance along unitDir
+                double t = shieldPos.subtract(origin).dotProduct(shieldDir) / dot;
+                Vec3d toEntity = entity.getBoundingBox().getCenter().subtract(origin);
                 double entityProj = toEntity.dotProduct(unitDir);
 
-                // Shield is between caster and entity along the line of fire
-                if (shieldProj > 0 && shieldProj <= entityProj + 0.5) {
-                    Vec3d beamAtShield = origin.add(unitDir.multiply(shieldProj));
-                    if (beamAtShield.distanceTo(shieldPos) <= barrier.getRadius() + 0.4) {
+                // Shield plane intersection must lie between beam origin and entity, within the hex disk radius
+                if (t > 0 && t <= entityProj + 0.5) {
+                    Vec3d intersectPoint = origin.add(unitDir.multiply(t));
+                    if (intersectPoint.distanceTo(shieldPos) <= shieldRadius + 0.1) {
                         return true;
                     }
                 }
@@ -364,6 +379,8 @@ public class KillingMagic extends Spell {
                                          float tunnelRadius, float impactRadius, float soundPitch,
                                          float knockbackHoriz, float knockbackVert) {
 
+        RegistryKey<World> dimension = world.getRegistryKey();
+
         // 1. Firing audio
         world.playSound(null, origin.x, origin.y, origin.z,
                 SoundEvents.ENTITY_WARDEN_SONIC_BOOM, SoundCategory.PLAYERS, 2.5F, soundPitch);
@@ -392,7 +409,7 @@ public class KillingMagic extends Spell {
             double currentDist = s * stepDistance;
 
             // 1. Barrier collision check FIRST
-            ActiveBarrier barrierHit = findCollidingBarrier(currentPoint, unitDir, origin, caster.getUuid());
+            ActiveBarrier barrierHit = findCollidingBarrier(currentPoint, unitDir, origin, caster.getUuid(), dimension);
             if (barrierHit != null) {
                 hitBarrierObstacle = true;
                 break;
@@ -422,7 +439,7 @@ public class KillingMagic extends Spell {
                 }
 
                 // Ensure entity is not shielded by an active barrier
-                if (isEntityProtectedByBarrier(entity, origin, unitDir, caster.getUuid())) {
+                if (isEntityProtectedByBarrier(entity, origin, unitDir, caster.getUuid(), dimension)) {
                     return; // Protected by barrier!
                 }
 
