@@ -363,6 +363,11 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
     }
 
     @Override
+    public int getAltCastTicks(Spell spell) {
+        return this.activeAltCasts.getOrDefault(spell.getId(), 0);
+    }
+
+    @Override
     public void startAltCastWindow(Spell spell, int ticks) {
         this.activeAltCasts.put(spell.getId(), ticks);
         ModEntityComponents.SPELL_DATA.sync(this.player);
@@ -519,6 +524,8 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
                     // Clean up the projection images
                     this.projectionImages.clear();
                     this.projectionIndex = 0;
+                } else if (entry.getKey().equals(ModSpells.KILLING_MAGIC_BARRAGE.getId())) {
+                    this.spellMeters.remove(ModSpells.KILLING_MAGIC_BARRAGE.getId());
                 }
 
                 needsSync[0] = true;

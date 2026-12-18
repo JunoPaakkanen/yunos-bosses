@@ -45,6 +45,7 @@ public interface SpellComponent extends Component, AutoSyncedComponent, ServerTi
 
     // Alternate Casting
     boolean hasAltCastWindow(Spell spell);
+    int getAltCastTicks(Spell spell);
     void startAltCastWindow(Spell spell, int ticks);
     void clearAltCastWindow(Spell spell);
 

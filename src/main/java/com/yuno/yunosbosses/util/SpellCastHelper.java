@@ -11,6 +11,7 @@ import com.yuno.yunosbosses.item.custom.StaffItem;
 import com.yuno.yunosbosses.spell.ModSpells;
 import com.yuno.yunosbosses.spell.Spell;
 import com.yuno.yunosbosses.spell.implementation.misc.DomainExpansion;
+import com.yuno.yunosbosses.spell.implementation.offensive.KillingMagicBarrage;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
@@ -131,6 +132,13 @@ public class SpellCastHelper {
         if (spell == ModSpells.PROJECTION_SORCERY && spellComponent.hasAltCastWindow(spell)) {
             if (spellComponent.getProjectionImages().isEmpty()
                     || spellComponent.getProjectionIndex() >= spellComponent.getProjectionImages().size()) {
+                return false;
+            }
+        }
+
+        // Do not consume mana if Killing Magic Barrage converging alt-cast has already reached max 5 circles
+        if (spell == ModSpells.KILLING_MAGIC_BARRAGE && spellComponent.hasAltCastWindow(spell)) {
+            if (spellComponent.getMeter(spell) >= KillingMagicBarrage.MAX_CONVERGING_CIRCLES) {
                 return false;
             }
         }
