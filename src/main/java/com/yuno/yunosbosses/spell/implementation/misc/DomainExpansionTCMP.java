@@ -1,6 +1,6 @@
 package com.yuno.yunosbosses.spell.implementation.misc;
 
-import com.yuno.yunosbosses.animation.ModAnimations;
+import com.yuno.yunosbosses.animation.ModAnimationIds;
 import com.yuno.yunosbosses.block.ModBlocks;
 import com.yuno.yunosbosses.domain.clash.DomainClashManager;
 import com.yuno.yunosbosses.entity.ModEntities;
@@ -53,7 +53,7 @@ public class DomainExpansionTCMP extends DomainExpansion {
     private static final DustParticleEffect CELL_TEAR_DUST = new DustParticleEffect(0xB71C1C, 0.95f);
 
     public DomainExpansionTCMP(Identifier id, SpellRarity rarity) {
-        super(id, ModAnimations.DOMAIN_EXPANSION_SHRINE_ANIM, rarity);
+        super(id, ModAnimationIds.DOMAIN_EXPANSION_SHRINE_ANIM, rarity);
     }
 
     @Override
