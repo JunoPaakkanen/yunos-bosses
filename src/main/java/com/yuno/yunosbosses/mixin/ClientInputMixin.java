@@ -17,9 +17,22 @@ public abstract class ClientInputMixin extends Input {
     @Inject(method = "tick", at = @At("TAIL"))
     private void yunosbosses$paralyzeMovementInput(CallbackInfo ci) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null && client.player.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
+        if (client.player == null) {
+            return;
+        }
+        if (client.player.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
             this.playerInput = PlayerInput.DEFAULT;
             this.movementVector = Vec2f.ZERO;
+        } else if (client.player.hasStatusEffect(ModEffects.RESTRAINED)) {
+            this.playerInput = new PlayerInput(
+                    this.playerInput.forward(),
+                    this.playerInput.backward(),
+                    this.playerInput.left(),
+                    this.playerInput.right(),
+                    false,
+                    this.playerInput.sneak(),
+                    this.playerInput.sprint()
+            );
         }
     }
 }

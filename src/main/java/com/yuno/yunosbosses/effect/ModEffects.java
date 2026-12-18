@@ -2,6 +2,8 @@ package com.yuno.yunosbosses.effect;
 
 import com.yuno.yunosbosses.YunosBosses;
 import com.yuno.yunosbosses.effect.binding_vow.GojoBindingVowEffect;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectCategory;
 import net.minecraft.registry.Registries;
@@ -25,6 +27,15 @@ public class ModEffects {
 
     public static final RegistryEntry<StatusEffect> ANTI_ESCAPE = registerStatusEffect("anti_escape",
             new AntiEscapeEffect(StatusEffectCategory.HARMFUL, 0x2B3A42));
+
+    public static final RegistryEntry<StatusEffect> RESTRAINED = registerStatusEffect("restrained",
+            new RestrainedEffect(StatusEffectCategory.HARMFUL, 0xFFD700)
+                    .addAttributeModifier(
+                            EntityAttributes.JUMP_STRENGTH,
+                            Identifier.of(YunosBosses.MOD_ID, "effect.restrained_jump"),
+                            -1.0,
+                            EntityAttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                    ));
 
     private static RegistryEntry<StatusEffect> registerStatusEffect(String name, StatusEffect effect) {
         return Registry.registerReference(Registries.STATUS_EFFECT, Identifier.of(YunosBosses.MOD_ID, name), effect);

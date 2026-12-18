@@ -87,8 +87,8 @@ public abstract class LivingEntityMixin {
     @Inject(method = "jump", at = @At("HEAD"), cancellable = true)
     private void yunosbosses$cancelJumping(CallbackInfo ci) {
         LivingEntity entity = (LivingEntity) (Object) this;
-        // If the entity has the Frame Freeze effect, cancel the jump method entirely
-        if (entity.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
+        // If the entity has the Frame Freeze or Restrained effect, cancel the jump method entirely
+        if (entity.hasStatusEffect(ModEffects.FRAME_FREEZE) || entity.hasStatusEffect(ModEffects.RESTRAINED)) {
             ci.cancel();
         }
     }
