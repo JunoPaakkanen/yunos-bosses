@@ -33,7 +33,7 @@
 	],
 	"depends": {
 		"fabricloader": ">=0.18.4",
-		"minecraft": "~1.21",
+		"minecraft": "~1.21.7",
 		"java": ">=21",
 		"fabric-api": "*",
 		"geckolib": "*",

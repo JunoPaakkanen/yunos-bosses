@@ -28,9 +28,12 @@ public class ModCommands {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
 
             dispatcher.register(CommandManager.literal("learnspell")
+                    .requires(source -> source.hasPermissionLevel(2))
                     .then(CommandManager.argument("spell", StringArgumentType.string())
                             .executes(context -> {
                                 ServerPlayerEntity player = context.getSource().getPlayer();
+                                if (player == null) return 0;
+
                                 String spellName = StringArgumentType.getString(context, "spell");
 
                                 // Get the component from SPELL_DATA key
@@ -122,8 +125,9 @@ public class ModCommands {
                                 }
                                 return 1;
                             }))
-                    // /bindingvow clearall
+                    // /bindingvow clearall (OP/admin only)
                     .then(CommandManager.literal("clearall")
+                            .requires(source -> source.hasPermissionLevel(2))
                             .executes(context -> {
                                 ServerPlayerEntity player = context.getSource().getPlayer();
                                 if (player == null) return 0;
@@ -176,8 +180,9 @@ public class ModCommands {
                                         }
                                         return BindingVowManager.activateVow(player, vow.getId()) ? 1 : 0;
                                     })))
-                    // /bindingvow break <vow>
+                    // /bindingvow break <vow> (OP/admin only)
                     .then(CommandManager.literal("break")
+                            .requires(source -> source.hasPermissionLevel(2))
                             .then(CommandManager.argument("vow", StringArgumentType.word())
                                     .suggests(SUGGEST_VOWS)
                                     .executes(context -> {
@@ -192,8 +197,9 @@ public class ModCommands {
                                         // Admin/cheat command allows breaking even permanent vows without burnout
                                         return BindingVowManager.revokeVow(player, vow.getId(), false, true) ? 1 : 0;
                                     })))
-                    // Fallback toggle: /bindingvow <vow>
+                    // Fallback toggle: /bindingvow <vow> (OP/admin only since it bypasses permanent/burnout rules)
                     .then(CommandManager.argument("vow", StringArgumentType.word())
+                            .requires(source -> source.hasPermissionLevel(2))
                             .suggests(SUGGEST_VOWS)
                             .executes(context -> {
                                 ServerPlayerEntity player = context.getSource().getPlayer();
