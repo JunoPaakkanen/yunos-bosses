@@ -432,9 +432,9 @@ public class DomainClashManager {
 
             // Loser player feedback
             if (loser.entity instanceof ServerPlayerEntity loserPlayer) {
-                loserPlayer.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("Â§cÂ§lDOMAIN SHATTERED!Â§r")));
-                loserPlayer.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("Â§7Cursed Technique Burnout (15s)")));
-                loserPlayer.sendMessage(Text.literal("Â§cYour domain barrier was violently overpowered and shattered!Â§r"), true);
+                loserPlayer.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("\u00a7c\u00a7lDOMAIN SHATTERED!\u00a7r")));
+                loserPlayer.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("\u00a77Cursed Technique Burnout (15s)")));
+                loserPlayer.sendMessage(Text.literal("\u00a7cYour domain barrier was violently overpowered and shattered!\u00a7r"), true);
             }
 
             // Loser mob boss stagger
@@ -455,9 +455,9 @@ public class DomainClashManager {
 
             // Winner player feedback
             if (winner.entity instanceof ServerPlayerEntity winnerPlayer) {
-                winnerPlayer.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("Â§6Â§lDOMAIN EXPANDED!Â§r")));
-                winnerPlayer.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("Â§eOverpowered Opponent's Barrier!")));
-                winnerPlayer.sendMessage(Text.literal("Â§6Your domain prevailed in the clash!Â§r"), true);
+                winnerPlayer.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("\u00a76\u00a7lDOMAIN EXPANDED!\u00a7r")));
+                winnerPlayer.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("\u00a7eOverpowered Opponent's Barrier!")));
+                winnerPlayer.sendMessage(Text.literal("\u00a76Your domain prevailed in the clash!\u00a7r"), true);
             }
 
             // If winner was a pending cast, complete domain expansion now!
@@ -496,7 +496,7 @@ public class DomainClashManager {
         if (hasBurnout(casterUuid)) {
             int remainingSec = getBurnoutSeconds(casterUuid);
             if (caster instanceof PlayerEntity player) {
-                player.sendMessage(Text.literal("Â§cCannot expand domain! Technique Burnout (" + remainingSec + "s remaining)Â§r"), true);
+                player.sendMessage(Text.literal("\u00a7cCannot expand domain! Technique Burnout (" + remainingSec + "s remaining)\u00a7r"), true);
                 world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                         SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 1.0f, 0.8f);
             }
@@ -583,7 +583,7 @@ public class DomainClashManager {
 
                 ClashParticipant p1 = new ClashParticipant(
                         livingOwner,
-                        overlappingBarrier.getDomainExpansion().getName().getString(),
+                        overlappingBarrier.getDomainExpansion().getDomainDisplayName(),
                         overlappingBarrier.isOpenBarrier(),
                         overlappingBarrier.getRadius(),
                         overlappingBarrier.getDomainExpansion(),
@@ -780,7 +780,7 @@ public class DomainClashManager {
                             AntiTeleportEffect.runWithBypass(() -> {
                                 sp.networkHandler.requestTeleport(snapPos.x, snapPos.y, snapPos.z, sp.getYaw(), sp.getPitch());
                             });
-                            sp.sendMessage(Text.literal("Â§5Â§l[Domain Manifestation]Â§r Â§cThe expanding barrier drags you back inside!Â§r"), true);
+                            sp.sendMessage(Text.literal("\u00a75\u00a7l[Domain Manifestation]\u00a7r \u00a7cThe expanding barrier drags you back inside!\u00a7r"), true);
                             pending.world.playSound(null, snapPos.x, snapPos.y, snapPos.z,
                                     SoundEvents.BLOCK_RESPAWN_ANCHOR_DEPLETE, SoundCategory.HOSTILE, 1.2F, 1.4F);
                             pending.world.spawnParticles(ParticleTypes.PORTAL, snapPos.x, snapPos.y + 1.0, snapPos.z, 15, 0.3, 0.5, 0.3, 0.1);

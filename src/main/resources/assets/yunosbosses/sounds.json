@@ -18,6 +18,7 @@
   },
 
   "angry_chicken_hurt": {
+    "subtitle": "subtitles.yunosbosses.angry_chicken_hurt",
     "sounds": [ "yunosbosses:angry_chicken_hurt" ]
   },
 

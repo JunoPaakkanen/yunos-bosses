@@ -37,6 +37,13 @@ public abstract class DomainExpansion extends Spell {
     public abstract Identifier getBarrierTexture();
 
     /**
+     * Display name of the domain used for cutscenes and domain clash overlays.
+     */
+    public String getDomainDisplayName() {
+        return getName().getString();
+    }
+
+    /**
      * Barrier texture to use when casting in closed/contained mode.
      */
     public Identifier getClosedBarrierTexture() {

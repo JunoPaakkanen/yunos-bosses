@@ -70,6 +70,11 @@ public class DomainExpansionShrine extends DomainExpansion {
         return SHRINE_TEXTURE;
     }
 
+    @Override
+    public String getDomainDisplayName() {
+        return "Malevolent Shrine";
+    }
+
     public float getRadius(int chargeLevel, boolean isOpen) {
         if (isOpen) {
             return switch (chargeLevel) {
@@ -109,7 +114,7 @@ public class DomainExpansionShrine extends DomainExpansion {
         if (!world.isClient && DomainClashManager.hasBurnout(caster.getUuid())) {
             int remainingSec = DomainClashManager.getBurnoutSeconds(caster.getUuid());
             if (caster instanceof PlayerEntity player) {
-                player.sendMessage(Text.literal("§cCannot expand domain! Technique Burnout (" + remainingSec + "s remaining)§r"), true);
+                player.sendMessage(Text.literal("\u00a7cCannot expand domain! Technique Burnout (" + remainingSec + "s remaining)\u00a7r"), true);
                 world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                         SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 1.0f, 0.8f);
             }
@@ -136,7 +141,7 @@ public class DomainExpansionShrine extends DomainExpansion {
             player.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 110, 1));
         }
 
-        startDomainExpansionCast(world, caster, "Malevolent Shrine", isOpenBarrier);
+        startDomainExpansionCast(world, caster, getDomainDisplayName(), isOpenBarrier);
 
         float dynamicRadius = getRadius(chargeLevel, isOpenBarrier);
 
@@ -147,7 +152,7 @@ public class DomainExpansionShrine extends DomainExpansion {
                 staff,
                 dynamicRadius,
                 isOpenBarrier,
-                "Malevolent Shrine",
+                getDomainDisplayName(),
                 chargeLevel,
                 80,
                 () -> finishDomainExpansionCast(world, caster, staff, dynamicRadius, isOpenBarrier, chargeLevel)
@@ -380,14 +385,14 @@ public class DomainExpansionShrine extends DomainExpansion {
     public void appendVariantTooltips(PlayerEntity player, List<Text> tooltip) {
         boolean unlockedOpen = player != null && ModEntityComponents.SPELL_DATA.get(player).unlockedOpenDomain();
         if (unlockedOpen) {
-            tooltip.add(Text.literal("• Sneak Cast: ").formatted(Formatting.GOLD)
+            tooltip.add(Text.literal("\u2022 Sneak Cast: ").formatted(Formatting.GOLD)
                     .append(Text.literal("Expands an Open-Barrier Domain").formatted(Formatting.GRAY)));
         } else {
-            tooltip.add(Text.literal("• Sneak Cast: ").formatted(Formatting.GOLD)
+            tooltip.add(Text.literal("\u2022 Sneak Cast: ").formatted(Formatting.GOLD)
                     .append(Text.literal("Expands an Open-Barrier Domain ").formatted(Formatting.GRAY))
                     .append(Text.literal("(Locked)").formatted(Formatting.DARK_GRAY)));
         }
-        tooltip.add(Text.literal("• Recast (Alt-Cast): ").formatted(Formatting.GOLD)
+        tooltip.add(Text.literal("\u2022 Recast (Alt-Cast): ").formatted(Formatting.GOLD)
                 .append(Text.literal("Teleports atop the central Shrine within 5s").formatted(Formatting.GRAY)));
     }
 

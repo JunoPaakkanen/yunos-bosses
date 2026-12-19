@@ -415,7 +415,8 @@ public class FlameArrowEntity extends ProjectileEntity {
                 float potency = getPotency();
                 float baseDamage = 75.0F;
                 float damage = baseDamage * potency;
-                DamageSource source = ModDamageTypes.of(serverWorld, ModDamageTypes.FIRE_MAGIC, this.getOwner());
+                Entity owner = this.getOwner();
+                DamageSource source = ModDamageTypes.of(serverWorld, ModDamageTypes.FIRE_MAGIC, owner != null ? owner : this);
                 target.damage(serverWorld, source, damage);
                 target.setOnFireFor((int) (15 + potency * 10));
 
@@ -626,7 +627,8 @@ public class FlameArrowEntity extends ProjectileEntity {
                 float falloff = (float) Math.max(this.isThermobaricFinisher ? 0.55 : 0.40, 1.0 - (dist / effectRadius));
                 float finalDamage = totalDamage * falloff;
 
-                DamageSource source = ModDamageTypes.of(serverWorld, ModDamageTypes.FIRE_MAGIC, this.getOwner());
+                Entity owner = this.getOwner();
+                DamageSource source = ModDamageTypes.of(serverWorld, ModDamageTypes.FIRE_MAGIC, owner != null ? owner : this);
                 target.damage(serverWorld, source, finalDamage);
 
                 target.setOnFireFor((int) ((this.isThermobaricFinisher ? 25 : 15) + potency * 10));

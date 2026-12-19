@@ -62,6 +62,11 @@ public class DomainExpansionTCMP extends DomainExpansion {
     }
 
     @Override
+    public String getDomainDisplayName() {
+        return "Time Cell Moon Palace";
+    }
+
+    @Override
     public Identifier getClosedBarrierTexture() {
         return TCMP_TEXTURE;
     }
@@ -121,7 +126,7 @@ public class DomainExpansionTCMP extends DomainExpansion {
         if (DomainClashManager.hasBurnout(caster.getUuid())) {
             int remainingSec = DomainClashManager.getBurnoutSeconds(caster.getUuid());
             if (caster instanceof PlayerEntity player) {
-                player.sendMessage(Text.literal("§cCannot expand domain! Technique Burnout (" + remainingSec + "s remaining)§r"), true);
+                player.sendMessage(Text.literal("\u00a7cCannot expand domain! Technique Burnout (" + remainingSec + "s remaining)\u00a7r"), true);
                 world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                         SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 1.0f, 0.8f);
             }
@@ -138,7 +143,7 @@ public class DomainExpansionTCMP extends DomainExpansion {
         }
 
         // 4. Trigger domain cutscene & player animation with 80-tick (4.0s) cast duration
-        startDomainExpansionCast(world, caster, "Time Cell Moon Palace", false, 80);
+        startDomainExpansionCast(world, caster, getDomainDisplayName(), false, 80);
 
         float dynamicRadius = getRadius(chargeLevel);
 
@@ -150,7 +155,7 @@ public class DomainExpansionTCMP extends DomainExpansion {
                 staff,
                 dynamicRadius,
                 false,
-                "Time Cell Moon Palace",
+                getDomainDisplayName(),
                 chargeLevel,
                 80,
                 () -> finishDomainExpansionCast(world, caster, staff, dynamicRadius, false, chargeLevel)
