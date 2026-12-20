@@ -30,16 +30,20 @@ public class ModMessages {
         // Spell cycling
         ServerPlayNetworking.registerGlobalReceiver(SpellCyclePayload.ID, (payload, context) -> {
             context.server().execute(() -> {
-                var component = ModEntityComponents.SPELL_DATA.get(context.player());
+                ServerPlayerEntity player = context.player();
+                if (!player.isAlive() || player.isSpectator()) return;
+                var component = ModEntityComponents.SPELL_DATA.get(player);
                 component.cycleSpell();
-                ModEntityComponents.SPELL_DATA.sync(context.player());
+                ModEntityComponents.SPELL_DATA.sync(player);
             });
         });
         // Equipping Spells
         ServerPlayNetworking.registerGlobalReceiver(EquipSpellPayload.ID, (payload, context) -> {
             context.server().execute(() -> {
                 ServerPlayerEntity player = context.player();
+                if (!player.isAlive() || player.isSpectator()) return;
                 var component = ModEntityComponents.SPELL_DATA.get(player);
+                if (!component.canChangeSpell()) return;
 
                 // Unequip if empty or "empty"
                 if (payload.spellId() == null || payload.spellId().isEmpty() || payload.spellId().equals("empty")) {
@@ -65,17 +69,24 @@ public class ModMessages {
         // Kicking
         ServerPlayNetworking.registerGlobalReceiver(KickAttackPayload.ID, (payload, context) -> {
             context.server().execute(() -> {
-                var component = ModEntityComponents.TRANSFORMATION_DATA.get(context.player());
+                ServerPlayerEntity player = context.player();
+                if (!player.isAlive() || player.isSpectator() || player.hasStatusEffect(ModEffects.FRAME_FREEZE)) return;
+                var component = ModEntityComponents.TRANSFORMATION_DATA.get(player);
                 component.kick();
             });
         });
         // Spell casting (Quick cast / Keybind cast)
         ServerPlayNetworking.registerGlobalReceiver(CastSpellPayload.ID, (payload, context) -> {
             context.server().execute(() -> {
-                var player = context.player();
+                ServerPlayerEntity player = context.player();
+                if (!player.isAlive() || player.isSpectator()) return;
                 if (player.hasStatusEffect(ModEffects.FRAME_FREEZE)) return;
 
                 Spell spell = ModSpells.getSpell(payload.spellId());
+                if (ModEntityComponents.TRANSFORMATION_DATA.get(player).isTransformed()
+                        && spell != ModSpells.REVERSE_CURSED_TECHNIQUE) {
+                    return;
+                }
 
                 if (spell != null && spell.canCastWithoutStaff()) {
                     var component = ModEntityComponents.SPELL_DATA.get(player);
@@ -95,13 +106,16 @@ public class ModMessages {
         // Domain Clash input mash
         ServerPlayNetworking.registerGlobalReceiver(DomainClashInputPayload.ID, (payload, context) -> {
             context.server().execute(() -> {
-                DomainClashManager.handlePlayerInput(context.player(), payload.clashId());
+                ServerPlayerEntity player = context.player();
+                if (!player.isAlive() || player.isSpectator() || player.hasStatusEffect(ModEffects.FRAME_FREEZE)) return;
+                DomainClashManager.handlePlayerInput(player, payload.clashId());
             });
         });
         // Binding Vow toggle (Pledge or Sever)
         ServerPlayNetworking.registerGlobalReceiver(ToggleBindingVowPayload.ID, (payload, context) -> {
             context.server().execute(() -> {
                 ServerPlayerEntity player = context.player();
+                if (!player.isAlive() || player.isSpectator()) return;
                 BindingVow vow = ModBindingVows.get(payload.vowId());
                 if (vow != null) {
                     var vowComponent = ModEntityComponents.BINDING_VOWS.get(player);

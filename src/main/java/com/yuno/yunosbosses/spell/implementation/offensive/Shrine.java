@@ -2,6 +2,7 @@ package com.yuno.yunosbosses.spell.implementation.offensive;
 
 import com.yuno.yunosbosses.animation.ModAnimationIds;
 import com.yuno.yunosbosses.binding_vow.BindingVowManager;
+import com.yuno.yunosbosses.binding_vow.BloodForManaBindingVow;
 import com.yuno.yunosbosses.binding_vow.ModBindingVows;
 import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.component.SpellComponent;
@@ -82,9 +83,11 @@ public class Shrine extends Spell {
             if (component.getMeter(this) < 100) {
                 if (caster instanceof PlayerEntity player) {
                     player.sendMessage(Text.literal("§cDivine Flame is sealed! Requires 100% Open meter.§r"), true);
+                    // Only refund mana if Blood for Mana is not active (prevents converting HP spend into free mana)
+                    if (!BindingVowManager.hasVow(player, BloodForManaBindingVow.ID)) {
+                        ModEntityComponents.MANA.get(caster).addMana(this.getManaCost(caster));
+                    }
                 }
-                // Refund mana since flame arrow could not be cast without 100% meter
-                ModEntityComponents.MANA.get(caster).addMana(this.getManaCost(caster));
                 return;
             }
 

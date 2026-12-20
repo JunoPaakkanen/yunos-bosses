@@ -67,8 +67,9 @@ public class GojoBindingVow implements BindingVow {
     @Override
     public void onSevered(ServerPlayerEntity player, boolean penalized) {
         player.removeStatusEffect(ModEffects.GOJO_BINDING_VOW);
-        if (penalized) {
-            // Broken prematurely by choice: restore normal mana regeneration
+        // Always restore normal mana regeneration when severed while not transformed
+        // (DeathInterceptionMixin explicitly sets manaRegen to 0 after revoking when transforming)
+        if (!ModEntityComponents.TRANSFORMATION_DATA.get(player).isTransformed()) {
             ModEntityComponents.MANA.get(player).setManaRegen(0.25f);
         }
     }

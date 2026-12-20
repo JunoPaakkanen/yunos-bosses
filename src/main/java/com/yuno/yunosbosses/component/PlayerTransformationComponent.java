@@ -1,5 +1,6 @@
 package com.yuno.yunosbosses.component;
 
+import com.yuno.yunosbosses.effect.ModEffects;
 import com.yuno.yunosbosses.particle.ModParticles;
 import com.yuno.yunosbosses.sound.ModSounds;
 import com.yuno.yunosbosses.util.BlackFlash;
@@ -19,11 +20,12 @@ import net.minecraft.storage.ReadView;
 import net.minecraft.storage.WriteView;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import org.joml.Vector3f;
 
 import java.util.List;
 
 public class PlayerTransformationComponent implements TransformationComponent {
+    private static final int SERVER_KICK_COOLDOWN_TICKS = 10;
+
     private final PlayerEntity player;
     private boolean transformed = false;
 
@@ -33,6 +35,8 @@ public class PlayerTransformationComponent implements TransformationComponent {
 
     private int brainDamageLevel = 0;
     private int brainDamageTimer = 0;
+
+    private int kickCooldownTicks = 0;
 
     public PlayerTransformationComponent(PlayerEntity player) {
         this.player = player;
@@ -95,6 +99,10 @@ public class PlayerTransformationComponent implements TransformationComponent {
 
     @Override
     public void serverTick() {
+        if (this.kickCooldownTicks > 0) {
+            this.kickCooldownTicks--;
+        }
+
         // Count down "The Zone" timer
         if (this.inTheZone) {
             this.zoneTimer--;
@@ -108,7 +116,8 @@ public class PlayerTransformationComponent implements TransformationComponent {
             this.brainDamageTimer--;
             if (this.brainDamageTimer <= 0) {
                 this.brainDamageLevel -= 1;
-                this.brainDamageTimer = 6000; // 5 minutes
+                this.brainDamageTimer = this.brainDamageLevel > 0 ? 6000 : 0; // 5 minutes per level
+                ModEntityComponents.TRANSFORMATION_DATA.sync(player);
             }
         }
     }
@@ -121,14 +130,21 @@ public class PlayerTransformationComponent implements TransformationComponent {
     @Override
     public void setBrainDamage(int damageLevel) {
         // Brain damage maxes out at level 5
-        this.brainDamageLevel = Math.min(damageLevel, 5);
-        this.brainDamageTimer = 6000; // 5 minutes
+        this.brainDamageLevel = Math.max(0, Math.min(damageLevel, 5));
+        this.brainDamageTimer = this.brainDamageLevel > 0 ? 6000 : 0; // 5 minutes
+        ModEntityComponents.TRANSFORMATION_DATA.sync(player);
     }
 
     @Override
     public void kick() {
         if (player == null) return;
         if (!(player.getWorld() instanceof ServerWorld serverWorld)) return;
+        if (!this.transformed) return;
+        if (!player.isAlive() || player.isSpectator()) return;
+        if (player.hasStatusEffect(ModEffects.FRAME_FREEZE)) return;
+        if (this.kickCooldownTicks > 0) return;
+
+        this.kickCooldownTicks = SERVER_KICK_COOLDOWN_TICKS;
 
         Vec3d lookDir = player.getRotationVector();
         Vec3d offset = lookDir.multiply(1.6);
@@ -260,6 +276,8 @@ public class PlayerTransformationComponent implements TransformationComponent {
 
         // Delayed Implosion Crush (3 ticks later when enemies converge into center)
         DelayedServerEffects.delay(3, () -> {
+            if (!player.isAlive() || player.isRemoved() || player.getWorld() != world) return;
+
             world.playSound(null, center.x, center.y, center.z,
                     SoundEvents.ENTITY_LIGHTNING_BOLT_IMPACT, SoundCategory.PLAYERS, 1.4f, 1.8f);
             world.playSound(null, center.x, center.y, center.z,
@@ -368,10 +386,14 @@ public class PlayerTransformationComponent implements TransformationComponent {
     @Override
     public void readData(ReadView tag) {
         this.transformed = tag.getBoolean("IsTransformed", false);
+        this.brainDamageLevel = Math.max(0, Math.min(tag.getInt("BrainDamageLevel", 0), 5));
+        this.brainDamageTimer = Math.max(0, tag.getInt("BrainDamageTimer", 0));
     }
 
     @Override
     public void writeData(WriteView tag) {
         tag.putBoolean("IsTransformed", this.transformed);
+        tag.putInt("BrainDamageLevel", this.brainDamageLevel);
+        tag.putInt("BrainDamageTimer", this.brainDamageTimer);
     }
 }

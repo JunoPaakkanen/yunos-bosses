@@ -6,6 +6,8 @@ import com.yuno.yunosbosses.sound.ModSounds;
 import com.yuno.yunosbosses.spell.Spell;
 import com.yuno.yunosbosses.spell.SpellRarity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
@@ -42,7 +44,7 @@ public class ReverseCursedTechnique extends Spell {
         tooltip.add(Text.literal("• Normal Cast: ").formatted(Formatting.GOLD)
                 .append(Text.literal("Restores health").formatted(Formatting.GRAY)));
         tooltip.add(Text.literal("• Sneak Cast (in Burnout): ").formatted(Formatting.GOLD)
-                .append(Text.literal("Resets Technique Burnout, inflicts Brain Damage").formatted(Formatting.GRAY)));
+                .append(Text.literal("Resets Technique Burnout, inflicts Brain Damage (max 5)").formatted(Formatting.GRAY)));
     }
 
     @Override
@@ -86,14 +88,54 @@ public class ReverseCursedTechnique extends Spell {
                 }
             } else if (DomainClashManager.hasBurnout(caster.getUuid()) && caster.isSneaking()) {
                 // Sneak cast while in technique burnout
+                int currentBrainDamage = transformationComponent.getBrainDamage();
+
+                if (currentBrainDamage >= 5) {
+                    // Brain is too severely damaged to reset Technique Burnout
+                    if (caster instanceof PlayerEntity player) {
+                        player.sendMessage(Text.literal("§4Your brain is too damaged to reset Technique Burnout!§r"), true);
+                    }
+                    if (world instanceof ServerWorld serverWorld) {
+                        caster.damage(serverWorld, caster.getDamageSources().magic(), 6.0F);
+                        caster.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 140, 1));
+                        caster.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 140, 1));
+                        serverWorld.spawnParticles(ParticleTypes.DAMAGE_INDICATOR,
+                                caster.getX(), caster.getEyeY(), caster.getZ(),
+                                12, 0.3, 0.2, 0.3, 0.1);
+                        serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                                SoundEvents.ENTITY_WARDEN_HEARTBEAT, SoundCategory.PLAYERS, 1.5f, 0.7f);
+                    }
+                    return;
+                }
 
                 // Destroy and then heal the brain to refresh technique burnout
                 DomainClashManager.removeBurnout(caster.getUuid());
 
                 // Consequently, the caster suffers long-lasting brain damage
-                int currentBrainDamage = transformationComponent.getBrainDamage();
-                transformationComponent.setBrainDamage(currentBrainDamage + 1);
-                ModEntityComponents.TRANSFORMATION_DATA.sync(caster);
+                int newBrainDamage = currentBrainDamage + 1;
+                transformationComponent.setBrainDamage(newBrainDamage);
+
+                if (caster instanceof PlayerEntity player) {
+                    String warning = newBrainDamage >= 5
+                            ? "§4Technique Burnout reset! CRITICAL Brain Damage (5/5) — Domain Expansion locked!§r"
+                            : "§cTechnique Burnout reset! Brain Damage: " + newBrainDamage + "/5§r";
+                    player.sendMessage(Text.literal(warning), true);
+                }
+
+                if (world instanceof ServerWorld serverWorld) {
+                    serverWorld.spawnParticles(ParticleTypes.DAMAGE_INDICATOR,
+                            caster.getX(), caster.getEyeY(), caster.getZ(),
+                            4 + newBrainDamage * 2, 0.25, 0.15, 0.25, 0.08);
+                    serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.ENTITY_WARDEN_HEARTBEAT, SoundCategory.PLAYERS, 1.2f, 1.0f - (newBrainDamage * 0.08f));
+
+                    // Escalating hemorrhage symptoms at higher brain damage levels
+                    if (newBrainDamage >= 3) {
+                        float hemorrhageDamage = (newBrainDamage - 2) * 2.0F;
+                        caster.damage(serverWorld, caster.getDamageSources().magic(), hemorrhageDamage);
+                        caster.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 60 + (newBrainDamage - 3) * 40, 0));
+                    }
+                }
 
             } else {
                 // Normal cast

@@ -113,10 +113,17 @@ public class SpellCastHelper {
             }
         }
 
-        if (spell instanceof DomainExpansion && DomainClashManager.hasBurnout(player.getUuid())) {
-            int sec = DomainClashManager.getBurnoutSeconds(player.getUuid());
-            player.sendMessage(Text.literal("\u00a7cCannot expand domain! Technique Burnout (" + sec + "s remaining)\u00a7r"), true);
-            return false;
+        if (spell instanceof DomainExpansion) {
+            int brainDamage = ModEntityComponents.TRANSFORMATION_DATA.get(player).getBrainDamage();
+            if (brainDamage >= 5) {
+                player.sendMessage(Text.literal("\u00a74Severe Brain Damage (5/5)! You cannot expand your Domain until it recovers.\u00a7r"), true);
+                return false;
+            }
+            if (DomainClashManager.hasBurnout(player.getUuid())) {
+                int sec = DomainClashManager.getBurnoutSeconds(player.getUuid());
+                player.sendMessage(Text.literal("\u00a7cCannot expand domain! Technique Burnout (" + sec + "s remaining)\u00a7r"), true);
+                return false;
+            }
         }
 
         var spellComponent = ModEntityComponents.SPELL_DATA.get(player);
@@ -124,8 +131,14 @@ public class SpellCastHelper {
             return false;
         }
 
-        if (spell == ModSpells.SHRINE && spellComponent.getShrineCooldown() > 0) {
-            return false;
+        if (spell == ModSpells.SHRINE) {
+            if (spellComponent.getShrineCooldown() > 0) {
+                return false;
+            }
+            if (player.isSneaking() && spellComponent.getMeter(spell) < 100) {
+                player.sendMessage(Text.literal("\u00a7cDivine Flame is sealed! Requires 100% Open meter.\u00a7r"), true);
+                return false;
+            }
         }
 
         // Do not consume mana if Projection Sorcery is in its alt-cast window but the next frame hasn't spawned yet
