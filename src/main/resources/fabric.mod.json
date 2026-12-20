@@ -8,8 +8,8 @@
 		"Yuno"
 	],
 	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
+		"homepage": "https://github.com/JunoPaakkanen/yunos-bosses",
+		"sources": "https://github.com/JunoPaakkanen/yunos-bosses"
 	},
 	"license": "CC0-1.0",
 	"icon": "assets/yunosbosses/icon.png",
@@ -40,7 +40,7 @@
 		"player_animation_library": "*"
 	},
 	"suggests": {
-		"bendable-cuboids": "*"
+		"bendable_cuboids": "*"
 	},
 	"custom": {
 		"cardinal-components": [

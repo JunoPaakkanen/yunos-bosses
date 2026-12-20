@@ -55,8 +55,9 @@ public class MethodeEntity extends PathAwareEntity implements GeoEntity, YunosBo
     public MethodeEntity(EntityType<? extends PathAwareEntity> entityType, World world) {
         super(entityType, world);
 
-        // Equip Methode's Staff in the main hand
+        // Equip Methode's Staff in the main hand (loot table / progression handles drops)
         this.equipStack(EquipmentSlot.MAINHAND, new ItemStack(ModItems.METHODE_STAFF));
+        this.setEquipmentDropChance(EquipmentSlot.MAINHAND, 0.0F);
     }
 
     private final ServerBossBar bossBar = new ServerBossBar(

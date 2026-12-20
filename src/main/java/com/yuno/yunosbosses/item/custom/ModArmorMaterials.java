@@ -13,10 +13,10 @@ public class ModArmorMaterials {
     public static final RegistryKey<EquipmentAsset> KIMONO_KEY =
             RegistryKey.of(EquipmentAssetKeys.REGISTRY_KEY, Identifier.of("yunosbosses", "kimono"));
 
-    // Armor material definitions
+    // Armor material definitions (47 * 16 = 752 chestplate durability)
     public static final ArmorMaterial KIMONO_ARMOR_MATERIAL = new ArmorMaterial(
-            750,
-            new EnumMap(
+            47,
+            new EnumMap<>(
                     Map.of(
                             EquipmentType.BOOTS,
                             2,
@@ -34,7 +34,7 @@ public class ModArmorMaterials {
             SoundEvents.ITEM_ARMOR_EQUIP_LEATHER,
             0.0F,
             0.0F,
-            ItemTags.CHEST_ARMOR,
+            ItemTags.WOOL,
             KIMONO_KEY
     );
 }

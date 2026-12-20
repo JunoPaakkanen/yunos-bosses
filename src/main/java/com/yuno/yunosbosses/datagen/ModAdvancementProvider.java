@@ -7,12 +7,14 @@ import net.fabricmc.fabric.api.datagen.v1.provider.FabricAdvancementProvider;
 import net.minecraft.advancement.Advancement;
 import net.minecraft.advancement.AdvancementEntry;
 import net.minecraft.advancement.AdvancementFrame;
-import net.minecraft.advancement.criterion.InventoryChangedCriterion;
 import net.minecraft.advancement.criterion.OnKilledCriterion;
 import net.minecraft.advancement.criterion.TickCriterion;
+import net.minecraft.entity.EntityType;
 import net.minecraft.item.Items;
 import net.minecraft.predicate.entity.EntityPredicate;
 import net.minecraft.predicate.entity.EntityTypePredicate;
+import net.minecraft.registry.RegistryEntryLookup;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -28,6 +30,7 @@ public class ModAdvancementProvider extends FabricAdvancementProvider {
 
     @Override
     public void generateAdvancement(RegistryWrapper.WrapperLookup registryLookup, Consumer<AdvancementEntry> consumer) {
+        RegistryEntryLookup<EntityType<?>> entityTypes = registryLookup.getOrThrow(RegistryKeys.ENTITY_TYPE);
 
         // --- THE ROOT ADVANCEMENT ---
         AdvancementEntry rootAdvancement = Advancement.Builder.create()
@@ -35,7 +38,7 @@ public class ModAdvancementProvider extends FabricAdvancementProvider {
                         Items.NETHER_STAR, // The icon displayed for the tab
                         Text.translatable("advancements.yunosbosses.root.title"), // The Title
                         Text.translatable("advancements.yunosbosses.root.description"), // The Description
-                        Identifier.of("textures/gui/advancements/backgrounds/stone.png"), // The background image
+                        Identifier.ofVanilla("gui/advancements/backgrounds/stone"), // The background image
                         AdvancementFrame.TASK, // TASK, CHALLENGE, or GOAL
                         false, // Show toast (popup in top right)
                         false, // Announce to chat
@@ -58,7 +61,7 @@ public class ModAdvancementProvider extends FabricAdvancementProvider {
                         false
                 )
                 .criterion("defeat_ubel", OnKilledCriterion.Conditions.createPlayerKilledEntity(
-                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(null,ModEntities.UBEL))
+                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(entityTypes, ModEntities.UBEL))
                 ))
                 .build(consumer, "yunosbosses:defeat_ubel");
 
@@ -76,7 +79,7 @@ public class ModAdvancementProvider extends FabricAdvancementProvider {
                         false
                 )
                 .criterion("defeat_methode", OnKilledCriterion.Conditions.createPlayerKilledEntity(
-                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(null, ModEntities.METHODE))
+                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(entityTypes, ModEntities.METHODE))
                 ))
                 .build(consumer, "yunosbosses:defeat_methode");
 
@@ -94,7 +97,7 @@ public class ModAdvancementProvider extends FabricAdvancementProvider {
                         false
                 )
                 .criterion("defeat_naoya", OnKilledCriterion.Conditions.createPlayerKilledEntity(
-                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(null, ModEntities.NAOYA))
+                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(entityTypes, ModEntities.NAOYA))
                 ))
                 .build(consumer, "yunosbosses:defeat_naoya");
 
@@ -112,7 +115,7 @@ public class ModAdvancementProvider extends FabricAdvancementProvider {
                         false
                 )
                 .criterion("defeat_fern", OnKilledCriterion.Conditions.createPlayerKilledEntity(
-                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(null, ModEntities.FERN))
+                        EntityPredicate.Builder.create().type(EntityTypePredicate.create(entityTypes, ModEntities.FERN))
                 ))
                 .build(consumer, "yunosbosses:defeat_fern");
     }
