@@ -1,20 +1,27 @@
 package com.yuno.yunosbosses.event;
 
 import com.yuno.yunosbosses.YunosBosses;
+import com.yuno.yunosbosses.domain.clash.DomainClashManager;
 import com.yuno.yunosbosses.effect.ModEffects;
 import com.yuno.yunosbosses.entity.YunosBossEntity;
+import com.yuno.yunosbosses.unlock.UnlockManager;
 import com.yuno.yunosbosses.util.BarrierManager;
+import com.yuno.yunosbosses.util.SimpleDomainManager;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.mob.MobEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.math.Box;
 
 import java.util.List;
+import java.util.UUID;
 
 public class ModEvents {
 
@@ -27,6 +34,30 @@ public class ModEvents {
             if (entity.getWorld() instanceof ServerWorld serverWorld) {
                 BarrierManager.onOwnerDeath(entity, serverWorld);
             }
+        });
+
+        // Clean up active domains, domain clashes, pending casts, and simple domains when a player disconnects
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayerEntity player = handler.getPlayer();
+            if (player == null) return;
+            UUID uuid = player.getUuid();
+            ServerWorld world = player.getWorld() instanceof ServerWorld sw ? sw : null;
+
+            BarrierManager.destroyDomainsOwnedBy(uuid, server, world);
+            DomainClashManager.handleEntityLeaveOrChangeWorld(uuid);
+            SimpleDomainManager.removeForCaster(uuid, server);
+            UnlockManager.clearPlayer(uuid);
+        });
+
+        // Clean up active domains, domain clashes, pending casts, and simple domains when a player switches dimensions
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            if (player == null) return;
+            UUID uuid = player.getUuid();
+
+            BarrierManager.destroyDomainsOwnedBy(uuid, destination.getServer(), origin);
+            DomainClashManager.handleEntityLeaveOrChangeWorld(uuid);
+            SimpleDomainManager.removeForCaster(uuid, destination.getServer());
+            UnlockManager.clearPlayer(uuid);
         });
 
         // Ensure bosses never target or spawncamp a respawned player

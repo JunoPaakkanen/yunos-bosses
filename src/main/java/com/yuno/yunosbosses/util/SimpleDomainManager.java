@@ -9,6 +9,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.particle.DustParticleEffect;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.RegistryKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -109,6 +110,28 @@ public class SimpleDomainManager {
 
     public static void clearClient() {
         ACTIVE_SIMPLE_DOMAINS_CLIENT.clear();
+    }
+
+    /**
+     * Immediately removes any active Simple Domain owned by the given caster and notifies clients in that dimension.
+     * Used on player disconnect and dimension change.
+     */
+    public static void removeForCaster(UUID casterUuid, MinecraftServer server) {
+        if (casterUuid == null || ACTIVE_SIMPLE_DOMAINS.isEmpty()) return;
+
+        Iterator<SimpleDomainInstance> it = ACTIVE_SIMPLE_DOMAINS.iterator();
+        while (it.hasNext()) {
+            SimpleDomainInstance inst = it.next();
+            if (inst.casterUuid.equals(casterUuid)) {
+                it.remove();
+                if (server != null) {
+                    ServerWorld targetWorld = server.getWorld(inst.worldKey);
+                    if (targetWorld != null) {
+                        sendSyncPacket(targetWorld, inst.casterUuid, inst.center, inst.radius, 0, false);
+                    }
+                }
+            }
+        }
     }
 
     public static void tickClient() {

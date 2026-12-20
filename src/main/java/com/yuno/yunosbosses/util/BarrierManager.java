@@ -135,12 +135,11 @@ public class BarrierManager {
     }
 
     /**
-     * Called when an entity dies. If this entity was the owner of an active domain expansion,
-     * the domain expansion disappears instantly.
+     * Destroys all active Domain Expansions owned by the given UUID across all dimensions.
+     * Used on player disconnect and dimension change so domain floors/entities are never orphaned.
      */
-    public static void onOwnerDeath(LivingEntity owner, ServerWorld world) {
-        if (owner == null || world == null) return;
-        UUID ownerUuid = owner.getUuid();
+    public static void destroyDomainsOwnedBy(UUID ownerUuid, MinecraftServer server, ServerWorld fallbackWorld) {
+        if (ownerUuid == null) return;
 
         List<ActiveBarrier> toDestroy = new ArrayList<>();
         for (ActiveBarrier barrier : ACTIVE_BARRIERS) {
@@ -150,15 +149,25 @@ public class BarrierManager {
         }
 
         for (ActiveBarrier barrier : toDestroy) {
-            ServerWorld targetWorld = (barrier.getDimension() != null && world.getServer() != null)
-                    ? world.getServer().getWorld(barrier.getDimension())
-                    : world;
+            ServerWorld targetWorld = (barrier.getDimension() != null && server != null)
+                    ? server.getWorld(barrier.getDimension())
+                    : fallbackWorld;
             if (targetWorld == null) {
-                targetWorld = world;
+                targetWorld = fallbackWorld;
             }
-            destroyDomain(barrier, targetWorld);
+            if (targetWorld != null) {
+                destroyDomain(barrier, targetWorld);
+            }
         }
+    }
 
+    /**
+     * Called when an entity dies. If this entity was the owner of an active domain expansion,
+     * the domain expansion disappears instantly.
+     */
+    public static void onOwnerDeath(LivingEntity owner, ServerWorld world) {
+        if (owner == null || world == null) return;
+        destroyDomainsOwnedBy(owner.getUuid(), world.getServer(), world);
         DomainClashManager.handleEntityDeath(owner, world);
     }
 
@@ -325,11 +334,15 @@ public class BarrierManager {
                 }
             }
 
-            // Do NOT deflect Flame Arrow! Cause it to explode on impact with defensive magic!
+            // Do NOT deflect Flame Arrow! Detonate (or fizzle if single-target Furnace Vow restriction is active)
             if (projectile instanceof FlameArrowEntity flameArrow) {
                 serverWorld.playSound(null, barrierPos.x, barrierPos.y, barrierPos.z,
                         SoundEvents.ITEM_SHIELD_BLOCK, SoundCategory.PLAYERS, 1.5F, 1.2F);
-                flameArrow.detonate(flameArrow.getPos());
+                if (flameArrow.isSingleTargetOnly()) {
+                    flameArrow.directHitMiss(flameArrow.getPos());
+                } else {
+                    flameArrow.detonate(flameArrow.getPos());
+                }
                 return;
             }
 

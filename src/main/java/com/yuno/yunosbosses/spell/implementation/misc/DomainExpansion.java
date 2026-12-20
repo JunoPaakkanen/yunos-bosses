@@ -1,8 +1,7 @@
 package com.yuno.yunosbosses.spell.implementation.misc;
 
 import com.yuno.yunosbosses.block.ModBlocks;
-import com.yuno.yunosbosses.component.ModEntityComponents;
-import com.yuno.yunosbosses.component.SpellComponent;
+import com.yuno.yunosbosses.effect.AntiTeleportEffect;
 import com.yuno.yunosbosses.network.BarrierPayload;
 import com.yuno.yunosbosses.network.DomainCutscenePayload;
 import com.yuno.yunosbosses.network.PlayerAnimationPayload;
@@ -151,7 +150,8 @@ public abstract class DomainExpansion extends Spell {
             BarrierManager.ACTIVE_BARRIERS.add(activeBarrier);
 
             // Broadcast to ALL nearby players so they can see the barrier and animation
-            for (ServerPlayerEntity player : PlayerLookup.around((ServerWorld) world, pos, 64)) {
+            double broadcastRange = Math.max(64.0, radius + 32.0);
+            for (ServerPlayerEntity player : PlayerLookup.around((ServerWorld) world, pos, broadcastRange)) {
                 ServerPlayNetworking.send(player, new BarrierPayload(caster.getUuid(), pos, Vec3d.ZERO, lifetime, texture, radius));
             }
         }
@@ -253,8 +253,8 @@ public abstract class DomainExpansion extends Spell {
                 entity.setVelocity(entity.getVelocity().x, 0, entity.getVelocity().z);
                 entity.velocityModified = true;
 
-                entity.teleport((ServerWorld) world, entity.getX(), targetSpawnY, entity.getZ(),
-                        java.util.Collections.emptySet(), entity.getYaw(), entity.getPitch(), false);
+                AntiTeleportEffect.runWithBypass(() -> entity.teleport((ServerWorld) world, entity.getX(), targetSpawnY, entity.getZ(),
+                        java.util.Collections.emptySet(), entity.getYaw(), entity.getPitch(), false));
             }
         }
     }

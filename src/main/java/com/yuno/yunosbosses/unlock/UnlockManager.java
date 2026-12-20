@@ -27,7 +27,7 @@ import java.util.UUID;
 public class UnlockManager {
 
     /**
-     * Tracks players who have dropped below 15% health while their closed domain was active.
+     * Tracks players who have dropped below 30% health while their closed domain was active.
      */
     private static final Set<UUID> NEAR_DEATH_DOMAIN_CASTERS = new HashSet<>();
 
@@ -36,6 +36,16 @@ public class UnlockManager {
      */
     public static void register() {
         ServerTickEvents.END_SERVER_TICK.register(UnlockManager::onServerTick);
+    }
+
+    public static void clearPlayer(UUID playerUuid) {
+        if (playerUuid != null) {
+            NEAR_DEATH_DOMAIN_CASTERS.remove(playerUuid);
+        }
+    }
+
+    public static void clearState() {
+        NEAR_DEATH_DOMAIN_CASTERS.clear();
     }
 
     /**
@@ -70,7 +80,7 @@ public class UnlockManager {
     // =========================================================================
 
     /**
-     * Monitors active closed domains to check if the caster drops below 15% health.
+     * Monitors active closed domains to check if the caster drops below 30% health.
      * If the domain expires or is no longer present, cleans up the tracking entry.
      */
     private static void trackDomainNearDeath(ServerPlayerEntity player) {
@@ -128,7 +138,7 @@ public class UnlockManager {
 
         // Visual & Audio Awakening Feedback
         player.sendMessage(
-                Text.literal("§4§l[Awakening] §cThrough near-death insight within the domain... An Open-Barrier Domain has been realized!"),
+                Text.literal("\u00a74\u00a7l[Awakening] \u00a7cThrough near-death insight within the domain... An Open-Barrier Domain has been realized!"),
                 false
         );
 

@@ -32,11 +32,11 @@ public class BossTotemTracker {
         int count = counts.merge(playerUuid, 1, Integer::sum);
 
         if (count == 1) {
-            player.sendMessage(Text.literal("§c[!] The boss watches your Totem crumble... (1/3)§r"), true);
+            player.sendMessage(Text.literal("\u00a7c[!] The boss watches your Totem crumble... (1/3)\u00a7r"), true);
             player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.HOSTILE, 1.2F, 0.8F);
         } else if (count == 2) {
-            player.sendMessage(Text.literal("§c§l[!] The boss grows furious at your repeated Totem use! (2/3)§r"), true);
+            player.sendMessage(Text.literal("\u00a7c\u00a7l[!] The boss grows furious at your repeated Totem use! (2/3)\u00a7r"), true);
             player.getWorld().playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.HOSTILE, 1.5F, 0.6F);
         } else if (count >= 3) {
@@ -44,11 +44,17 @@ public class BossTotemTracker {
             if (ModSpells.ANTI_TOTEM_MAGIC instanceof AntiTotemMagic antiTotem) {
                 antiTotem.castOnTarget(boss.getWorld(), boss, player);
             }
-            player.sendMessage(Text.literal("§4§l[!] The boss has shattered your connection to Totems! (3/3)§r"), false);
+            player.sendMessage(Text.literal("\u00a74\u00a7l[!] The boss has shattered your connection to Totems! (3/3)\u00a7r"), false);
         }
     }
 
     public static void clearBoss(UUID bossUuid) {
-        BOSS_TOTEM_COUNTS.remove(bossUuid);
+        if (bossUuid != null) {
+            BOSS_TOTEM_COUNTS.remove(bossUuid);
+        }
+    }
+
+    public static void clearAll() {
+        BOSS_TOTEM_COUNTS.clear();
     }
 }

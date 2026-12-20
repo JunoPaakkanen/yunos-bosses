@@ -1,6 +1,8 @@
 package com.yuno.yunosbosses.domain.clash;
 
+import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.effect.AntiTeleportEffect;
+import com.yuno.yunosbosses.effect.ModEffects;
 import com.yuno.yunosbosses.entity.YunosBossEntity;
 import com.yuno.yunosbosses.entity.character.UbelEntity;
 import com.yuno.yunosbosses.item.custom.StaffItem;
@@ -57,6 +59,7 @@ public class DomainClashManager {
     public static final int CLASH_DURATION_TICKS = 100; // 5.0 seconds
     public static final int BURNOUT_DURATION_TICKS = 300; // 15 seconds of Technique Burnout on loss
     public static final float MASH_SCORE_PER_TAP = 3.6f;
+    public static final int MIN_TICKS_BETWEEN_TAPS = 2; // Cap at 10 taps/sec server-side to prevent packet flood exploits
 
     // Pending casts ticking down to domain expansion
     private static final List<PendingDomainCast> PENDING_CASTS = new ArrayList<>();
@@ -154,6 +157,7 @@ public class DomainClashManager {
         public final int chargeLevel;
         public float score;
         public int mashCount = 0;
+        public int lastInputTick = -100;
         public final Runnable finishAction;
         public final ActiveBarrier existingBarrier;
 
@@ -198,12 +202,20 @@ public class DomainClashManager {
             float healthRatio = entity.getHealth() / Math.max(1.0f, entity.getMaxHealth());
             base += healthRatio * 20.0f;
 
+            // Brain Damage degrades domain refinement
+            if (entity instanceof PlayerEntity player) {
+                int brainDamage = ModEntityComponents.TRANSFORMATION_DATA.get(player).getBrainDamage();
+                if (brainDamage > 0) {
+                    base -= brainDamage * 10.0f;
+                }
+            }
+
             // Innate refinement for boss entities
             if (entity instanceof YunosBossEntity) {
                 base += 15.0f;
             }
 
-            return base;
+            return Math.max(20.0f, base);
         }
     }
 
@@ -228,16 +240,44 @@ public class DomainClashManager {
             this.durationTicks = durationTicks;
         }
 
+        public boolean isParticipantValid(ClashParticipant p) {
+            return p != null && p.entity != null && p.entity.isAlive() && !p.entity.isRemoved()
+                    && p.entity.getWorld() == this.world;
+        }
+
+        public void cancel() {
+            if (resolved) return;
+            resolved = true;
+
+            if (p1.existingBarrier != null) {
+                BarrierManager.destroyDomain(p1.existingBarrier, world);
+            }
+            if (p2.existingBarrier != null) {
+                BarrierManager.destroyDomain(p2.existingBarrier, world);
+            }
+
+            DomainClashEndPayload endPayload = new DomainClashEndPayload(clashId, p1.uuid, p2.uuid, clashPos);
+            for (ServerPlayerEntity player : PlayerLookup.around(world, clashPos, 96)) {
+                ServerPlayNetworking.send(player, endPayload);
+            }
+        }
+
         public void tick() {
             this.currentTicks++;
 
-            // Check if either entity is dead/removed
-            if (!p1.entity.isAlive() && p2.entity.isAlive()) {
+            // Check if either entity is dead, removed, or left this dimension
+            boolean p1Valid = isParticipantValid(p1);
+            boolean p2Valid = isParticipantValid(p2);
+            if (!p1Valid && p2Valid) {
                 resolve(p2, p1);
                 return;
             }
-            if (!p2.entity.isAlive() && p1.entity.isAlive()) {
+            if (!p2Valid && p1Valid) {
                 resolve(p1, p2);
+                return;
+            }
+            if (!p1Valid && !p2Valid) {
+                cancel();
                 return;
             }
 
@@ -363,12 +403,24 @@ public class DomainClashManager {
             }
         }
 
-        public void handleInput(UUID playerUuid) {
+        public void handleInput(ServerPlayerEntity player) {
+            if (player == null || !player.isAlive() || player.isSpectator()
+                    || player.hasStatusEffect(ModEffects.FRAME_FREEZE) || player.getWorld() != this.world) {
+                return;
+            }
+
+            UUID playerUuid = player.getUuid();
             ClashParticipant p = null;
             if (p1.uuid.equals(playerUuid)) p = p1;
             else if (p2.uuid.equals(playerUuid)) p = p2;
 
             if (p != null) {
+                // Server-side rate limit: ignore excess packets within MIN_TICKS_BETWEEN_TAPS
+                if (this.currentTicks - p.lastInputTick < MIN_TICKS_BETWEEN_TAPS) {
+                    return;
+                }
+                p.lastInputTick = this.currentTicks;
+
                 // Tap bonus
                 p.score += MASH_SCORE_PER_TAP;
                 p.mashCount++;
@@ -378,7 +430,7 @@ public class DomainClashManager {
                         p.entity.getX(), p.entity.getY() + 1.2, p.entity.getZ(),
                         3, 0.2, 0.2, 0.2, 0.05);
 
-                // Immediately sync balance change to players
+                // Immediately sync balance change to players (rate-limited by MIN_TICKS_BETWEEN_TAPS)
                 broadcastProgress();
             }
         }
@@ -388,7 +440,9 @@ public class DomainClashManager {
             resolved = true;
 
             // --- RESOLVE LOSER ---
-            BlockPos loserPos = BlockPos.ofFloored(loser.entity.getPos());
+            boolean loserInWorld = loser.entity != null && !loser.entity.isRemoved() && loser.entity.getWorld() == world;
+            Vec3d shatterPos = loserInWorld ? loser.entity.getPos() : clashPos;
+            BlockPos loserPos = BlockPos.ofFloored(shatterPos);
 
             // 1. Violent barrier shatter sounds
             world.playSound(null, loserPos.getX(), loserPos.getY(), loserPos.getZ(),
@@ -401,29 +455,34 @@ public class DomainClashManager {
             // 2. Glass shatter world event (2001) & particles
             world.syncWorldEvent(2001, loserPos, Block.getRawIdFromState(Blocks.TINTED_GLASS.getDefaultState()));
             world.spawnParticles(ModParticles.FRAME_SHATTER_PARTICLE,
-                    loser.entity.getX(), loser.entity.getY() + 1.2, loser.entity.getZ(),
+                    shatterPos.x, shatterPos.y + 1.2, shatterPos.z,
                     25, 0.6, 0.6, 0.6, 0.25);
             world.spawnParticles(ParticleTypes.CRIT,
-                    loser.entity.getX(), loser.entity.getY() + 1.2, loser.entity.getZ(),
+                    shatterPos.x, shatterPos.y + 1.2, shatterPos.z,
                     20, 0.5, 0.5, 0.5, 0.15);
             world.spawnParticles(ParticleTypes.EXPLOSION,
-                    loser.entity.getX(), loser.entity.getY() + 1.2, loser.entity.getZ(),
+                    shatterPos.x, shatterPos.y + 1.2, shatterPos.z,
                     2, 0.2, 0.2, 0.2, 0.0);
 
-            // 3. Recoil knockback away from clash midpoint
-            Vec3d recoil = loser.entity.getPos().subtract(clashPos);
-            if (recoil.lengthSquared() > 0.01) {
-                recoil = recoil.normalize().multiply(1.8).add(0, 0.35, 0);
-            } else {
-                recoil = new Vec3d(0, 0.5, 1.5);
-            }
-            loser.entity.setVelocity(recoil);
-            loser.entity.velocityModified = true;
-
-            // 4. Technique Burnout & debuffs
+            // 3. Recoil knockback away from clash midpoint & debuffs (if loser is still present)
             applyBurnout(loser.uuid, BURNOUT_DURATION_TICKS);
-            loser.entity.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 80, 1));
-            loser.entity.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 2));
+            if (loserInWorld && loser.entity.isAlive()) {
+                Vec3d recoil = loser.entity.getPos().subtract(clashPos);
+                if (recoil.lengthSquared() > 0.01) {
+                    recoil = recoil.normalize().multiply(1.8).add(0, 0.35, 0);
+                } else {
+                    recoil = new Vec3d(0, 0.5, 1.5);
+                }
+                loser.entity.setVelocity(recoil);
+                loser.entity.velocityModified = true;
+
+                loser.entity.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 80, 1));
+                loser.entity.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 2));
+
+                if (loser.entity instanceof UbelEntity ubel) {
+                    ubel.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 80, 2));
+                }
+            }
 
             // Loser ActiveBarrier destroyed instantly if any
             if (loser.existingBarrier != null) {
@@ -431,16 +490,10 @@ public class DomainClashManager {
             }
 
             // Loser player feedback
-            if (loser.entity instanceof ServerPlayerEntity loserPlayer) {
+            if (loser.entity instanceof ServerPlayerEntity loserPlayer && !loserPlayer.isRemoved()) {
                 loserPlayer.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("\u00a7c\u00a7lDOMAIN SHATTERED!\u00a7r")));
                 loserPlayer.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal("\u00a77Cursed Technique Burnout (15s)")));
                 loserPlayer.sendMessage(Text.literal("\u00a7cYour domain barrier was violently overpowered and shattered!\u00a7r"), true);
-            }
-
-            // Loser mob boss stagger
-            if (loser.entity instanceof UbelEntity ubel) {
-                // Stagger boss AI
-                ubel.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 80, 2));
             }
 
             // --- RESOLVE WINNER ---
@@ -492,7 +545,18 @@ public class DomainClashManager {
                                              Runnable finishAction) {
         UUID casterUuid = caster.getUuid();
 
-        // 1. Burnout check
+        // 1. Severe Brain Damage check
+        if (caster instanceof PlayerEntity player) {
+            int brainDamage = ModEntityComponents.TRANSFORMATION_DATA.get(player).getBrainDamage();
+            if (brainDamage >= 5) {
+                player.sendMessage(Text.literal("\u00a74Severe Brain Damage (5/5)! You cannot expand your Domain until it recovers.\u00a7r"), true);
+                world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                        SoundEvents.ENTITY_WARDEN_HEARTBEAT, SoundCategory.PLAYERS, 1.4f, 0.7f);
+                return false;
+            }
+        }
+
+        // 2. Burnout check
         if (hasBurnout(casterUuid)) {
             int remainingSec = getBurnoutSeconds(casterUuid);
             if (caster instanceof PlayerEntity player) {
@@ -503,14 +567,14 @@ public class DomainClashManager {
             return false;
         }
 
-        // 2. Check if already clashing
+        // 3. Check if already clashing
         if (isEntityClashing(casterUuid)) {
             return false;
         }
 
         Vec3d newCenter = caster.getPos().add(0, 2, 0);
 
-        // 3. Search for overlapping pending domain cast (simultaneous cast)
+        // 4. Search for overlapping pending domain cast (simultaneous cast)
         PendingDomainCast clashPartnerPending = null;
         for (PendingDomainCast pending : PENDING_CASTS) {
             if (pending.world.equals(world) && !pending.casterUuid.equals(casterUuid) && pending.caster.isAlive() && !pending.inClash) {
@@ -554,7 +618,7 @@ public class DomainClashManager {
             return true;
         }
 
-        // 4. Search for overlapping ACTIVE barrier in the same dimension
+        // 5. Search for overlapping ACTIVE barrier in the same dimension
         ActiveBarrier overlappingBarrier = null;
         for (ActiveBarrier barrier : BarrierManager.ACTIVE_BARRIERS) {
             if (!barrier.getOwnerUuid().equals(casterUuid)
@@ -610,7 +674,7 @@ public class DomainClashManager {
             }
         }
 
-        // 5. No clash detected -> normal isolated cast!
+        // 6. No clash detected -> normal isolated cast!
         PendingDomainCast soloCast = new PendingDomainCast(
                 caster, domainExpansion, staff, radius, isOpenBarrier,
                 domainName, chargeLevel, castDelayTicks, finishAction
@@ -682,9 +746,10 @@ public class DomainClashManager {
     }
 
     public static void handlePlayerInput(ServerPlayerEntity player, UUID clashId) {
+        if (player == null || clashId == null) return;
         for (ActiveDomainClash clash : ACTIVE_CLASHES) {
             if (clash.clashId.equals(clashId) && !clash.resolved) {
-                clash.handleInput(player.getUuid());
+                clash.handleInput(player);
                 break;
             }
         }
@@ -696,7 +761,15 @@ public class DomainClashManager {
      */
     public static void handleEntityDeath(LivingEntity entity, ServerWorld world) {
         if (entity == null) return;
-        UUID uuid = entity.getUuid();
+        handleEntityLeaveOrChangeWorld(entity.getUuid());
+    }
+
+    /**
+     * Handles a player disconnecting, dying, or changing dimensions while casting or clashing.
+     * Cancels pending domain casts and cleanly resolves or cancels any active clashes.
+     */
+    public static void handleEntityLeaveOrChangeWorld(UUID uuid) {
+        if (uuid == null) return;
 
         // 1. Remove pending domain casts by this entity
         PENDING_CASTS.removeIf(pending -> pending.casterUuid.equals(uuid));
@@ -707,17 +780,17 @@ public class DomainClashManager {
             if (clash.resolved) continue;
 
             if (clash.p1.uuid.equals(uuid)) {
-                if (clash.p2.entity.isAlive()) {
+                if (clash.isParticipantValid(clash.p2)) {
                     clash.resolve(clash.p2, clash.p1);
                 } else {
-                    clash.resolved = true;
+                    clash.cancel();
                 }
                 ACTIVE_CLASHES.remove(i);
             } else if (clash.p2.uuid.equals(uuid)) {
-                if (clash.p1.entity.isAlive()) {
+                if (clash.isParticipantValid(clash.p1)) {
                     clash.resolve(clash.p1, clash.p2);
                 } else {
-                    clash.resolved = true;
+                    clash.cancel();
                 }
                 ACTIVE_CLASHES.remove(i);
             }
@@ -751,8 +824,8 @@ public class DomainClashManager {
         for (int i = PENDING_CASTS.size() - 1; i >= 0; i--) {
             PendingDomainCast pending = PENDING_CASTS.get(i);
 
-            // Clean up if caster died or disconnected
-            if (!pending.caster.isAlive() || pending.caster.isRemoved()) {
+            // Clean up if caster died, disconnected, or changed dimensions
+            if (!pending.caster.isAlive() || pending.caster.isRemoved() || pending.caster.getWorld() != pending.world) {
                 PENDING_CASTS.remove(i);
                 continue;
             }
