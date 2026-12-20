@@ -29,6 +29,10 @@ public class BlackFlash {
     private static final UUID NIL_UUID = new UUID(0L, 0L);
     private static final Map<UUID, Long> LAST_BLACK_FLASH_TICK = new ConcurrentHashMap<>();
 
+    public static void clearState() {
+        LAST_BLACK_FLASH_TICK.clear();
+    }
+
     // Prevent multiple Black Flashes from being triggered in the same tick
     public static boolean hasTriggeredThisTick(LivingEntity user) {
         if (user == null || user.getWorld().isClient()) return false;
@@ -69,14 +73,13 @@ public class BlackFlash {
     }
 
     public static boolean blackFlashChance(LivingEntity user, LivingEntity target, float baseChance) {
-        if (user.getWorld().isClient) return false;
+        if (user == null || target == null || user.getWorld().isClient) return false;
 
         if (hasTriggeredThisTick(user)) {
             return false;
         }
         if (user instanceof MobEntity mobUser) {
-            blackFlashChanceNonChaining(mobUser, target, baseChance);
-            return false;
+            return blackFlashChanceNonChaining(mobUser, target, baseChance);
         }
 
         TransformationComponent component = ModEntityComponents.TRANSFORMATION_DATA.getNullable(user);
@@ -121,15 +124,13 @@ public class BlackFlash {
     }
 
     private static void triggerBlackFlash(LivingEntity user, LivingEntity target, boolean isFinisher, int chainCount) {
-        if (user.getWorld().isClient) return;
+        if (user == null || target == null || user.getWorld().isClient) return;
         if (!(user.getWorld() instanceof ServerWorld serverWorld)) return;
 
-        if (user != null) {
-            LAST_BLACK_FLASH_TICK.put(user.getUuid(), serverWorld.getTime());
-        }
+        LAST_BLACK_FLASH_TICK.put(user.getUuid(), serverWorld.getTime());
 
         Vec3d impactPos = target.getBoundingBox().getCenter();
-        UUID attackerUuid = user != null ? user.getUuid() : NIL_UUID;
+        UUID attackerUuid = user.getUuid();
         UUID targetUuid = target.getUuid() != null ? target.getUuid() : NIL_UUID;
 
         // 1. Initial Damage (Instant contact)
@@ -173,16 +174,14 @@ public class BlackFlash {
 
         // 7. Delayed Detonation: After hitstop ticks, release explosive kinetic energy and wall slam
         DelayedServerEffects.delay(hitstopTicks, () -> {
-            Vec3d pushDirection = user != null ? user.getRotationVector() : new Vec3d(0, 0, 1);
-            if (user != null && target != null) {
-                Vec3d diff = target.getPos().subtract(user.getPos());
-                if (diff.lengthSquared() >= 0.001) {
-                    pushDirection = diff.normalize();
-                }
+            Vec3d pushDirection = user.getRotationVector();
+            Vec3d diff = target.getPos().subtract(user.getPos());
+            if (diff.lengthSquared() >= 0.001) {
+                pushDirection = diff.normalize();
             }
 
             // Only apply physical knockback and wall slam if the target is still alive
-            if (target != null && target.isAlive() && target.getHealth() > 0) {
+            if (target.isAlive() && target.getHealth() > 0) {
                 double pushStrength = isFinisher ? 7.2 : (4.2 + (chainCount * 0.4));
                 double verticalLift = isFinisher ? 0.42 : 0.28;
                 target.addVelocity(pushDirection.x * pushStrength, verticalLift, pushDirection.z * pushStrength);
@@ -194,8 +193,8 @@ public class BlackFlash {
                 }
             }
 
-            Vec3d soundPos = (target != null && !target.isRemoved()) ? target.getPos() : impactPos;
-            Vec3d particlePos = (target != null && !target.isRemoved()) ? target.getBoundingBox().getCenter() : impactPos;
+            Vec3d soundPos = !target.isRemoved() ? target.getPos() : impactPos;
+            Vec3d particlePos = !target.isRemoved() ? target.getBoundingBox().getCenter() : impactPos;
 
             // Delayed Detonation Audio & Shockwave Particles
             playDetonationSounds(serverWorld, soundPos, isFinisher);

@@ -63,6 +63,10 @@ public class ProjectionSorcery extends Spell {
     private static final Map<RamTargetKey, Long> RAM_COOLDOWNS = new ConcurrentHashMap<>();
     public static final int RAM_COOLDOWN_TICKS = 20; // 1.0 second cooldown per entity
 
+    public static void clearState() {
+        RAM_COOLDOWNS.clear();
+    }
+
     public ProjectionSorcery(Identifier id, SpellRarity rarity) {
         super(id, true, rarity, true);
     }
@@ -408,11 +412,10 @@ public class ProjectionSorcery extends Spell {
             double y = entity.getY() + (entity.getHeight() / 2.0); // Center at torso height
             double z = entity.getZ();
 
-            // Get the attacker
-            LivingEntity attacker = null;
-            if (source != null) {
-                attacker = (LivingEntity) source.getAttacker();
-            }
+            // Get the attacker safely (can be null or a non-LivingEntity such as TNT/falling block)
+            LivingEntity attacker = (source != null && source.getAttacker() instanceof LivingEntity livingAttacker)
+                    ? livingAttacker
+                    : null;
 
             // Additional Black Flash chance (2%) upon shattering a frame
             if (attacker != null) {
@@ -463,10 +466,6 @@ public class ProjectionSorcery extends Spell {
             return 5.0F;
         }
         return damage;
-    }
-
-    public static void finisherEvent(LivingEntity entity) {
-
     }
 
     @Override

@@ -6,7 +6,6 @@ import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.effect.ModEffects;
 import com.yuno.yunosbosses.entity.YunosBossEntity;
 import com.yuno.yunosbosses.entity.YunosMiniBossEntity;
-import com.yuno.yunosbosses.entity.damage.ModDamageTypes;
 import com.yuno.yunosbosses.item.custom.StaffItem;
 import com.yuno.yunosbosses.util.BossContributionTracker;
 import com.yuno.yunosbosses.sound.ModSounds;
@@ -30,7 +29,6 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.spongepowered.asm.mixin.Mixin;
@@ -97,7 +95,8 @@ public abstract class LivingEntityMixin {
     private float yunosbosses$increaseDamageTaken(float amount, ServerWorld world, DamageSource source) {
         LivingEntity entity = (LivingEntity) (Object) this;
 
-        if (entity.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
+        if (amount > 0.0F && entity.isAlive() && !entity.isInvulnerableTo(world, source)
+                && entity.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
             // Amplify damage and shatter frame
             amount = ProjectionSorcery.shatterFrame(entity, source, amount);
 

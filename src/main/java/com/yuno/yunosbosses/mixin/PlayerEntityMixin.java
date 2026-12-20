@@ -23,6 +23,8 @@ public abstract class PlayerEntityMixin {
     @Inject(method = "attack", at = @At("HEAD"))
     private void yunosbosses$increaseMeterOnFullChargeAttack(Entity target, CallbackInfo ci) {
         PlayerEntity player = (PlayerEntity) (Object) this;
+        if (player.getWorld().isClient() || player.hasStatusEffect(ModEffects.FRAME_FREEZE)) return;
+        if (!(target instanceof LivingEntity livingTarget) || !livingTarget.isAlive() || !livingTarget.isAttackable()) return;
 
         // Check if the attack cooldown is fully charged
         if (player.getAttackCooldownProgress(0.5F) >= 0.9F) {
@@ -37,9 +39,11 @@ public abstract class PlayerEntityMixin {
     @Inject(method = "attack", at = @At("HEAD"))
     private void yunosbosses$blackFlashChanceOnFullChargeAttack(Entity target, CallbackInfo ci) {
         PlayerEntity player = (PlayerEntity) (Object) this;
+        if (player.getWorld().isClient() || player.hasStatusEffect(ModEffects.FRAME_FREEZE)) return;
+        if (!(target instanceof LivingEntity livingTarget) || !livingTarget.isAlive() || !livingTarget.isAttackable()) return;
 
         // Check if the attack cooldown is fully charged
-        if (player.getAttackCooldownProgress(0.5F) >= 0.9F && target instanceof LivingEntity livingTarget) {
+        if (player.getAttackCooldownProgress(0.5F) >= 0.9F) {
             BlackFlash.blackFlashChance(player, livingTarget, 0.01F);
         }
     }

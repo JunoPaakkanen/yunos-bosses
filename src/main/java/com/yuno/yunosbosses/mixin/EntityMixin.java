@@ -32,7 +32,7 @@ public abstract class EntityMixin implements WallSlamData, HitstopData {
 
     @Inject(method = "teleportTo", at = @At("HEAD"), cancellable = true)
     private void yunosbosses$cancelTeleportTo(TeleportTarget target, CallbackInfoReturnable<Entity> cir) {
-        if ((Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
+        if (!AntiTeleportEffect.isBypassing() && (Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
             AntiTeleportEffect.onTeleportBlocked(living);
             cir.setReturnValue(null);
         }
@@ -40,7 +40,7 @@ public abstract class EntityMixin implements WallSlamData, HitstopData {
 
     @Inject(method = "teleport(Lnet/minecraft/server/world/ServerWorld;DDDLjava/util/Set;FFZ)Z", at = @At("HEAD"), cancellable = true)
     private void yunosbosses$cancelServerTeleport(ServerWorld world, double destX, double destY, double destZ, Set<PositionFlag> flags, float yaw, float pitch, boolean resetCamera, CallbackInfoReturnable<Boolean> cir) {
-        if ((Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
+        if (!AntiTeleportEffect.isBypassing() && (Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
             AntiTeleportEffect.onTeleportBlocked(living);
             cir.setReturnValue(false);
         }
@@ -48,7 +48,7 @@ public abstract class EntityMixin implements WallSlamData, HitstopData {
 
     @Inject(method = "requestTeleport", at = @At("HEAD"), cancellable = true)
     private void yunosbosses$cancelRequestTeleport(double destX, double destY, double destZ, CallbackInfo ci) {
-        if ((Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
+        if (!AntiTeleportEffect.isBypassing() && (Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
             AntiTeleportEffect.onTeleportBlocked(living);
             ci.cancel();
         }
@@ -56,7 +56,7 @@ public abstract class EntityMixin implements WallSlamData, HitstopData {
 
     @Inject(method = "requestTeleportAndDismount", at = @At("HEAD"), cancellable = true)
     private void yunosbosses$cancelRequestTeleportAndDismount(double destX, double destY, double destZ, CallbackInfo ci) {
-        if ((Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
+        if (!AntiTeleportEffect.isBypassing() && (Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
             AntiTeleportEffect.onTeleportBlocked(living);
             ci.cancel();
         }
@@ -64,7 +64,7 @@ public abstract class EntityMixin implements WallSlamData, HitstopData {
 
     @Inject(method = "requestTeleportOffset", at = @At("HEAD"), cancellable = true)
     private void yunosbosses$cancelRequestTeleportOffset(double destX, double destY, double destZ, CallbackInfo ci) {
-        if ((Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
+        if (!AntiTeleportEffect.isBypassing() && (Object) this instanceof LivingEntity living && living.hasStatusEffect(ModEffects.ANTI_TELEPORT)) {
             AntiTeleportEffect.onTeleportBlocked(living);
             ci.cancel();
         }
@@ -88,8 +88,8 @@ public abstract class EntityMixin implements WallSlamData, HitstopData {
 
     @Inject(method = "move", at = @At("TAIL"))
     private void detectWallSlam(MovementType type, Vec3d movement, CallbackInfo ci) {
-        // Only apply wall slam to living entities
-        if ((Object)this instanceof LivingEntity living) {
+        // Only apply wall slam to living entities on the server
+        if ((Object) this instanceof LivingEntity living && living.getWorld() instanceof ServerWorld serverWorld) {
 
             // --- WALL SLAM ---
             if (this.horizontalCollision && this.yunos$getWallSlamTimer() > 0) {
@@ -102,20 +102,18 @@ public abstract class EntityMixin implements WallSlamData, HitstopData {
                     // Damage calculation
                     float damage = speed * 11.0f;
 
-                    living.damage((ServerWorld) living.getWorld(),living.getDamageSources().flyIntoWall(), damage);
+                    living.damage(serverWorld, living.getDamageSources().flyIntoWall(), damage);
 
                     // Explosion sound
-                    living.getWorld().playSound(null, living.getX(), living.getY(), living.getZ(),
+                    serverWorld.playSound(null, living.getX(), living.getY(), living.getZ(),
                             SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.HOSTILE, 1.0f, 1.2f);
 
                     // Explosion particles
-                    if (living.getWorld() instanceof ServerWorld serverWorld) {
-                        serverWorld.spawnParticles(ParticleTypes.EXPLOSION,
-                                living.getX(), living.getY() + 1.0, living.getZ(),
-                                3,
-                                0.3, 0.3, 0.3,
-                                0.0);
-                    }
+                    serverWorld.spawnParticles(ParticleTypes.EXPLOSION,
+                            living.getX(), living.getY() + 1.0, living.getZ(),
+                            3,
+                            0.3, 0.3, 0.3,
+                            0.0);
 
                     this.yunos$wallSlamTimer = 0;
                 }

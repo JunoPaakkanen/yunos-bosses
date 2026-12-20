@@ -2,13 +2,12 @@ package com.yuno.yunosbosses.mixin;
 
 import com.yuno.yunosbosses.animation.ModAnimations;
 import com.yuno.yunosbosses.component.ModEntityComponents;
+import com.yuno.yunosbosses.effect.ModEffects;
 import com.yuno.yunosbosses.network.KickAttackPayload;
 import com.zigythebird.playeranim.animation.PlayerAnimationController;
 import com.zigythebird.playeranim.api.PlayerAnimationAccess;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.util.Hand;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -38,7 +37,11 @@ public abstract class PlayerAttackAnimationMixin {
 
             if (this.impactTimer == 0) {
                 ClientPlayerEntity player = (ClientPlayerEntity) (Object) this;
-                ClientPlayNetworking.send(new KickAttackPayload());
+                var transformData = ModEntityComponents.TRANSFORMATION_DATA.get(player);
+                if (transformData.isTransformed() && player.isAlive() && !player.isSpectator()
+                        && !player.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
+                    ClientPlayNetworking.send(new KickAttackPayload());
+                }
             }
         }
     }
@@ -60,13 +63,13 @@ public abstract class PlayerAttackAnimationMixin {
         // If the player is transformed (Legs), play the kick animation
         if (transformData.isTransformed()) {
 
-            // If the cooldown is not yet over, cancel the kick
-            if (this.kickCooldown > 0) {
+            // If the cooldown is not yet over or player is frozen, cancel the kick
+            if (this.kickCooldown > 0 || player.hasStatusEffect(ModEffects.FRAME_FREEZE)) {
                 ci.cancel();
                 return;
             }
 
-            var layer = (PlayerAnimationController) PlayerAnimationAccess.getPlayerAnimationLayer(player, ModAnimations.ANIM_SLOT);
+            var layer = PlayerAnimationAccess.getPlayerAnimationLayer(player, ModAnimations.ANIM_SLOT);
 
             if (layer instanceof PlayerAnimationController controller) {
                 // --- THE ATTACK ---
