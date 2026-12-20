@@ -47,6 +47,10 @@ public class ProjectionSorceryRenderer {
     private static final Pattern TEXTURE_ID_PATTERN = Pattern.compile("Optional\\[([a-z0-9_.-]+:[a-z0-9_./-]+)]");
     private static final String[] PLAYER_BONE_NAMES = {"body", "head", "torso", "right_arm", "left_arm", "right_leg", "left_leg"};
 
+    public static void clear() {
+        IMAGES.clear();
+    }
+
     public static void addImage(LivingEntity caster, Vec3d pos, int ticks) {
         addImage(caster, pos, ticks, false, 0.0F, 0.0F, 0.0F);
     }

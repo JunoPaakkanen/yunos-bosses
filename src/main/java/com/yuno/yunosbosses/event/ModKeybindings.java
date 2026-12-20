@@ -73,6 +73,7 @@ public class ModKeybindings {
         // Listen for the keypress every client tick
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (spellCycleKey.wasPressed()) {
+                if (client.player == null || !client.player.isAlive() || client.player.isSpectator()) continue;
                 // Send the payload
                 ClientPlayNetworking.send(new SpellCyclePayload());
                 // Play subtle UI click sound for feedback
@@ -80,6 +81,7 @@ public class ModKeybindings {
             }
             while (castSpellKey.wasPressed()) {
                 if (client.player == null || client.world == null) return;
+                if (!client.player.isAlive() || client.player.isSpectator()) continue;
                 if (client.player.hasStatusEffect(ModEffects.FRAME_FREEZE)) continue;
 
                 SpellComponent component = ModEntityComponents.SPELL_DATA.get(client.player);
@@ -87,11 +89,11 @@ public class ModKeybindings {
 
                 if (activeSpell != null && activeSpell.canCastWithoutStaff()) {
                     // Send the payload to cast the spell
-                    CastSpellPayload.sendCastSpellPacket(activeSpell.getId());
+                    ClientPlayNetworking.send(new CastSpellPayload(activeSpell.getId()));
                 }
             }
             while (openSpellInventoryKey.wasPressed()) {
-                if (client.player != null) {
+                if (client.player != null && client.player.isAlive() && !client.player.isSpectator()) {
                     client.setScreen(new SpellInventoryScreen());
                 }
             }

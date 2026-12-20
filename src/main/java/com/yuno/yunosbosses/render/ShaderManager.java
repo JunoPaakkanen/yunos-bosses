@@ -33,10 +33,12 @@ public class ShaderManager {
                 }
             }
         }
-        if (!insideShrine) {
-            if (SHRINE_SHADER.equals(client.gameRenderer.getPostProcessorId()) || INVERT_SHADER.equals(client.gameRenderer.getPostProcessorId())) {
-                client.gameRenderer.clearPostProcessor();
-            }
+        Identifier activeId = client.gameRenderer.getPostProcessorId();
+        boolean activeFlash = DomainCutsceneManager.isInvertedFlashActive() || flashTicks > 0;
+        if (!insideShrine && SHRINE_SHADER.equals(activeId)) {
+            client.gameRenderer.clearPostProcessor();
+        } else if (!activeFlash && INVERT_SHADER.equals(activeId)) {
+            client.gameRenderer.clearPostProcessor();
         }
     }
 

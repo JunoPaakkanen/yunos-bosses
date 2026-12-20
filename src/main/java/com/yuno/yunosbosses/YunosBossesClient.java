@@ -42,6 +42,10 @@ public class YunosBossesClient implements ClientModInitializer {
         BarrierManager.clearClientBarriers();
         SimpleDomainManager.clearClient();
         BeamManager.clear();
+        FlameArrowClientHelper.ACTIVE_SHOCKWAVE_WAVES.clear();
+        ProjectionSorceryRenderer.clear();
+        BlackFlashRenderer.clear();
+        BlackFlashClientHelper.reset();
         DomainCutsceneManager.cancelCutscene();
         DomainClashClient.reset();
         ShaderManager.flashTicks = 0;
@@ -179,10 +183,13 @@ public class YunosBossesClient implements ClientModInitializer {
             });
         });
 
-        // Receiver for Flame Arrow expanding glowing orange edge circles
+        // Receiver for Flame Arrow expanding glowing orange edge circles & thermobaric flash
         ClientPlayNetworking.registerGlobalReceiver(FlameShockwavePayload.ID, (payload, context) -> {
             context.client().execute(() -> {
                 FlameArrowClientHelper.addShockwaveWaves(payload.center(), payload.maxRadius(), payload.isThermobaric());
+                if (payload.isThermobaric()) {
+                    FlameArrowClientHelper.onThermobaricDetonation();
+                }
             });
         });
 
@@ -192,11 +199,11 @@ public class YunosBossesClient implements ClientModInitializer {
                 if (context.client().world != null) {
                     PlayerEntity player = context.client().world.getPlayerByUuid(payload.playerUuid());
 
-                    if (player != null) {
+                    if (player instanceof AbstractClientPlayerEntity clientPlayer) {
                         // Get the animation identifier sent by the server
                         Identifier animId = payload.animationId();
 
-                        var layer = (PlayerAnimationController) PlayerAnimationAccess.getPlayerAnimationLayer((AbstractClientPlayerEntity) player, ModAnimations.ANIM_SLOT);
+                        var layer = PlayerAnimationAccess.getPlayerAnimationLayer(clientPlayer, ModAnimations.ANIM_SLOT);
                         if (layer instanceof PlayerAnimationController controller) {
                             controller.triggerAnimation(animId);
                         }

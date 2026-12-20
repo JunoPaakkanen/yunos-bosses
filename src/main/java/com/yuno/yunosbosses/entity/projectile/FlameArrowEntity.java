@@ -93,17 +93,6 @@ public class FlameArrowEntity extends ProjectileEntity {
         this.singleTargetOnly = singleTargetOnly;
     }
 
-    @Override
-    public void handleStatus(byte status) {
-        if (status == 67) {
-            if (this.getWorld().isClient()) {
-                com.yuno.yunosbosses.render.FlameArrowClientHelper.onThermobaricDetonation();
-            }
-        } else {
-            super.handleStatus(status);
-        }
-    }
-
     public boolean isThermobaricFinisher() {
         return this.isThermobaricFinisher;
     }
@@ -491,9 +480,6 @@ public class FlameArrowEntity extends ProjectileEntity {
         }
 
         ServerWorld serverWorld = (ServerWorld) this.getWorld();
-        if (this.isThermobaricFinisher) {
-            serverWorld.sendEntityStatus(this, (byte) 67);
-        }
         float potency = getPotency();
 
         // 1. Audio: Layered apocalyptic explosion sounds with high volume
@@ -556,6 +542,7 @@ public class FlameArrowEntity extends ProjectileEntity {
                 : (7.0f + (potency * 4.0f));
 
         // Send expanding glowing orange shockwave circle waves packet to nearby clients
+        // (also triggers the thermobaric flash effect client-side when isThermobaricFinisher is true)
         FlameShockwavePayload shockwavePayload = new FlameShockwavePayload(hitPos, maxShockwaveRadius + 2.5f, this.isThermobaricFinisher);
         for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, hitPos, 256.0)) {
             ServerPlayNetworking.send(player, shockwavePayload);

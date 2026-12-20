@@ -19,6 +19,10 @@ public class BlackFlashRenderer {
 
     private static final List<StrikeInstance> ACTIVE_STRIKES = new ArrayList<>();
 
+    public static void clear() {
+        ACTIVE_STRIKES.clear();
+    }
+
     public static void register() {
         WorldRenderEvents.AFTER_ENTITIES.register(BlackFlashRenderer::render);
     }

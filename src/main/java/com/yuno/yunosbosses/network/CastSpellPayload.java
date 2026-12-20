@@ -1,6 +1,5 @@
 package com.yuno.yunosbosses.network;
 
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;
@@ -23,9 +22,5 @@ public record CastSpellPayload(Identifier spellId) implements CustomPayload {
     @Override
     public Id<? extends CustomPayload> getId() {
         return ID;
-    }
-
-    public static void sendCastSpellPacket(Identifier spellId) {
-        ClientPlayNetworking.send(new CastSpellPayload(spellId));
     }
 }

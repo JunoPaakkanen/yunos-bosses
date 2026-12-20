@@ -11,6 +11,12 @@ public class BlackFlashClientHelper {
     private static int maxFovKickTicks = 0;
     private static float targetFovMultiplier = 1.0F;
 
+    public static void reset() {
+        fovKickTicks = 0;
+        maxFovKickTicks = 0;
+        targetFovMultiplier = 1.0F;
+    }
+
     public static void handleBlackFlashPacket(Vec3d pos, UUID attackerUuid, UUID targetUuid, boolean isFinisher, int chainCount) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null) return;
