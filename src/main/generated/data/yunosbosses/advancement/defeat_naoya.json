@@ -1,0 +1,38 @@
+{
+  "parent": "yunosbosses:root",
+  "criteria": {
+    "defeat_naoya": {
+      "conditions": {
+        "entity": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "type": "yunosbosses:naoya"
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.yunosbosses.naoya.description"
+    },
+    "frame": "challenge",
+    "icon": {
+      "count": 1,
+      "id": "yunosbosses:kimono"
+    },
+    "title": {
+      "translate": "advancements.yunosbosses.naoya.title"
+    }
+  },
+  "requirements": [
+    [
+      "defeat_naoya"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

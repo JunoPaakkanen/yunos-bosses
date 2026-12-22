@@ -1,0 +1,38 @@
+{
+  "parent": "yunosbosses:root",
+  "criteria": {
+    "defeat_ubel": {
+      "conditions": {
+        "entity": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "type": "yunosbosses:ubel"
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.yunosbosses.ubel.description"
+    },
+    "frame": "challenge",
+    "icon": {
+      "count": 1,
+      "id": "yunosbosses:ubel_staff"
+    },
+    "title": {
+      "translate": "advancements.yunosbosses.ubel.title"
+    }
+  },
+  "requirements": [
+    [
+      "defeat_ubel"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "#": "minecraft:stick",
+    "A": "minecraft:amethyst_shard",
+    "G": "minecraft:gold_ingot"
+  },
+  "pattern": [
+    "A",
+    "G",
+    "#"
+  ],
+  "result": {
+    "count": 1,
+    "id": "yunosbosses:basic_magical_staff"
+  }
+}

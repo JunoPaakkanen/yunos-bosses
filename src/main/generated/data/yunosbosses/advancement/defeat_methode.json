@@ -1,0 +1,38 @@
+{
+  "parent": "yunosbosses:root",
+  "criteria": {
+    "defeat_methode": {
+      "conditions": {
+        "entity": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "type": "yunosbosses:methode"
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:player_killed_entity"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.yunosbosses.methode.description"
+    },
+    "frame": "challenge",
+    "icon": {
+      "count": 1,
+      "id": "yunosbosses:methode_staff"
+    },
+    "title": {
+      "translate": "advancements.yunosbosses.methode.title"
+    }
+  },
+  "requirements": [
+    [
+      "defeat_methode"
+    ]
+  ],
+  "sends_telemetry_event": true
+}

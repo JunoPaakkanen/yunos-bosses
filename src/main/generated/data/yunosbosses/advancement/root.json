@@ -1,0 +1,28 @@
+{
+  "criteria": {
+    "always_unlocked": {
+      "trigger": "minecraft:tick"
+    }
+  },
+  "display": {
+    "announce_to_chat": false,
+    "background": "minecraft:gui/advancements/backgrounds/stone",
+    "description": {
+      "translate": "advancements.yunosbosses.root.description"
+    },
+    "icon": {
+      "count": 1,
+      "id": "minecraft:nether_star"
+    },
+    "show_toast": false,
+    "title": {
+      "translate": "advancements.yunosbosses.root.title"
+    }
+  },
+  "requirements": [
+    [
+      "always_unlocked"
+    ]
+  ],
+  "sends_telemetry_event": true
+}
