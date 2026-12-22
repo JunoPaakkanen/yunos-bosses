@@ -9,6 +9,7 @@ import com.yuno.yunosbosses.spell.Spell;
 import com.yuno.yunosbosses.spell.SpellRarity;
 import com.yuno.yunosbosses.util.ActiveBarrier;
 import com.yuno.yunosbosses.util.BarrierManager;
+import com.yuno.yunosbosses.world.DomainFloorPersistentState;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
@@ -25,6 +26,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
 import java.util.List;
+import java.util.UUID;
 
 public abstract class DomainExpansion extends Spell {
 
@@ -127,8 +129,8 @@ public abstract class DomainExpansion extends Spell {
             // Get dynamic lifetime
             int lifetime = getLifetimeTicks(chargeLevel);
 
-            // Create the floor
-            createDomainFloor(world, caster, radius);
+            // Create the floor and persist its bounds for crash recovery
+            UUID floorRecordId = createDomainFloor(world, caster, radius);
 
             // Domain creation hook
             onDomainCreated((ServerWorld) world, caster, pos);
@@ -138,6 +140,7 @@ public abstract class DomainExpansion extends Spell {
                     caster.getUuid(), pos, Vec3d.ZERO, lifetime, radius, texture,
                     this::onDomainEffect, this, isOpenBarrier, world.getRegistryKey()
             );
+            activeBarrier.setFloorRecordId(floorRecordId);
             if (!isOpenBarrier) {
                 // Record all entities currently inside the domain as captured
                 Box box = new Box(pos.subtract(radius + 2.0, radius + 2.0, radius + 2.0), pos.add(radius + 2.0, radius + 2.0, radius + 2.0));
@@ -166,10 +169,22 @@ public abstract class DomainExpansion extends Spell {
         // Implement this method to perform any global tick logic, for entity-specific logic use onDomainEffect() instead
     }
 
-    public void createDomainFloor(World world, LivingEntity caster, double radius) {
+    public UUID createDomainFloor(World world, LivingEntity caster, double radius) {
         // Establish the Center and the fixed Floor Height
         BlockPos centerPos = caster.getBlockPos();
         int floorY = centerPos.getY() - 1;
+
+        // Persist the domain floor bounds BEFORE placing blocks so even a hard crash mid-placement is recovered on next boot
+        UUID floorRecordId = null;
+        if (world instanceof ServerWorld serverWorld) {
+            floorRecordId = DomainFloorPersistentState.recordFloor(
+                    serverWorld,
+                    centerPos.getX(),
+                    floorY,
+                    centerPos.getZ(),
+                    radius
+            );
+        }
 
         double blockRadiusSq = (radius + 0.5) * (radius + 0.5);
         int loopRadius = (int) Math.ceil(radius + 1);
@@ -257,40 +272,79 @@ public abstract class DomainExpansion extends Spell {
                         java.util.Collections.emptySet(), entity.getYaw(), entity.getPitch(), false));
             }
         }
+
+        return floorRecordId;
     }
 
     public void removeDomainFloor(World world, ActiveBarrier barrier) {
-        // Reverse-engineer the floor height from the barrier position
-        BlockPos centerPos = BlockPos.ofFloored(
+        removeDomainFloor(world, barrier, true);
+    }
+
+    public void removeDomainFloor(World world, ActiveBarrier barrier, boolean flushAsync) {
+        // Reverse-engineer fallback floor coordinates from the barrier position
+        BlockPos fallbackCenter = BlockPos.ofFloored(
                 barrier.getPosition().x,
                 barrier.getPosition().y - 2,
                 barrier.getPosition().z
         );
-        int floorY = centerPos.getY() - 1;
+        int clearX = fallbackCenter.getX();
+        int clearFloorY = fallbackCenter.getY() - 1;
+        int clearZ = fallbackCenter.getZ();
+        double clearRadius = barrier.getRadius();
 
-        double radius = barrier.getRadius();
+        if (world instanceof ServerWorld serverWorld) {
+            DomainFloorPersistentState.DomainFloorRecord removed = DomainFloorPersistentState.removeRecord(
+                    serverWorld,
+                    barrier.getFloorRecordId(),
+                    clearX,
+                    clearFloorY,
+                    clearZ,
+                    clearRadius,
+                    flushAsync
+            );
+            if (removed != null) {
+                clearX = removed.centerX();
+                clearFloorY = removed.floorY();
+                clearZ = removed.centerZ();
+                clearRadius = removed.radius();
+            }
+            barrier.setFloorRecordId(null);
+        }
+
+        clearDomainFloorDisk(world, clearX, clearFloorY, clearZ, clearRadius);
+    }
+
+    /**
+     * Removes all {@link ModBlocks#DOMAIN_FLOOR} and {@link ModBlocks#DOMAIN_FLOOR_VOID} blocks
+     * within the horizontal disk matching {@link #createDomainFloor}.
+     *
+     * @return the number of domain floor blocks cleared
+     */
+    public static int clearDomainFloorDisk(World world, int centerX, int floorY, int centerZ, double radius) {
         double blockRadiusSq = (radius + 0.5) * (radius + 0.5);
         int loopRadius = (int) Math.ceil(radius + 1);
 
         var airState = Blocks.AIR.getDefaultState();
+        BlockPos.Mutable floorPos = new BlockPos.Mutable();
+        int clearedCount = 0;
 
         for (int x = -loopRadius; x <= loopRadius; x++) {
             for (int z = -loopRadius; z <= loopRadius; z++) {
                 double distanceSq = (x * x) + (z * z);
 
                 if (distanceSq <= blockRadiusSq) {
-                    int targetX = centerPos.getX() + x;
-                    int targetZ = centerPos.getZ() + z;
-                    BlockPos floorPos = new BlockPos(targetX, floorY, targetZ);
+                    floorPos.set(centerX + x, floorY, centerZ + z);
 
                     // Remove if it's either standard domain floor or void domain floor
                     var state = world.getBlockState(floorPos);
                     if (state.isOf(ModBlocks.DOMAIN_FLOOR) || state.isOf(ModBlocks.DOMAIN_FLOOR_VOID)) {
                         world.setBlockState(floorPos, airState, Block.NOTIFY_LISTENERS);
+                        clearedCount++;
                     }
                 }
             }
         }
+        return clearedCount;
     }
 
     public PlayerAnimationPayload getDomainCastAnimation(LivingEntity caster, Identifier castAnimation) {

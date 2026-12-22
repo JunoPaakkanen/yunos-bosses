@@ -93,7 +93,7 @@ public class BarrierManager {
                         ? server.getWorld(barrier.getDimension())
                         : server.getOverworld();
                 if (targetWorld != null) {
-                    barrier.getDomainExpansion().removeDomainFloor(targetWorld, barrier);
+                    barrier.getDomainExpansion().removeDomainFloor(targetWorld, barrier, false);
                     barrier.getDomainExpansion().onDomainRemoved(targetWorld, barrier);
                 }
             }

@@ -25,6 +25,7 @@ public class ActiveBarrier {
     private final DomainExpansion domainExpansion;
     private final boolean openBarrier;
     private final RegistryKey<World> dimension;
+    private UUID floorRecordId = null;
     private boolean furnaceCueSent = false;
     private int domainBlockCursor = 0;
     private boolean clashing = false;
@@ -94,6 +95,9 @@ public class ActiveBarrier {
         return this.radius;
     }
     public boolean isOpenBarrier() { return this.openBarrier; }
+
+    public UUID getFloorRecordId() { return this.floorRecordId; }
+    public void setFloorRecordId(UUID floorRecordId) { this.floorRecordId = floorRecordId; }
 
     public boolean isFurnaceCueSent() { return this.furnaceCueSent; }
     public void setFurnaceCueSent(boolean sent) { this.furnaceCueSent = sent; }

@@ -20,6 +20,7 @@ import com.yuno.yunosbosses.util.BlackFlash;
 import com.yuno.yunosbosses.util.BossTotemTracker;
 import com.yuno.yunosbosses.util.DelayedServerEffects;
 import com.yuno.yunosbosses.util.SimpleDomainManager;
+import com.yuno.yunosbosses.world.DomainFloorPersistentState;
 import com.yuno.yunosbosses.world.ModEntitySpawns;
 import com.yuno.yunosbosses.world.ModGameRules;
 import com.yuno.yunosbosses.world.ModLootTableModifiers;
@@ -69,6 +70,8 @@ public class YunosBosses implements ModInitializer {
 		BarrierPayload.register();
 		RemoveBarrierPayload.register();
 		SimpleDomainPayload.register();
+		FlameArrowChargePayload.register();
+		FlameArrowReleasePayload.register();
 		FlameShockwavePayload.register();
 		PlayerAnimationPayload.register();
 		DomainCutscenePayload.register();
@@ -87,6 +90,9 @@ public class YunosBosses implements ModInitializer {
 				SimpleDomainManager.tick(world);
 			}
 		});
+
+		// Clean up any orphaned domain floors left behind by a hard server crash on the previous session
+		ServerLifecycleEvents.SERVER_STARTED.register(DomainFloorPersistentState::cleanupOrphanedFloors);
 
 		// Restore active domain blocks/entities and clear static state when a world or server stops
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
