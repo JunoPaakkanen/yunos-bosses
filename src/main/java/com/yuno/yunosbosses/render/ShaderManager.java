@@ -10,14 +10,29 @@ import net.minecraft.util.Identifier;
 
 public class ShaderManager {
 
-    // Post-processing effect id for Malevolent Shrine (assets/yunosbosses/post_effect/malevolent_shrine.json)
+    // Post-processing effect ids
     public static final Identifier SHRINE_SHADER = Identifier.of("yunosbosses", "malevolent_shrine");
     public static final Identifier INVERT_SHADER = Identifier.of("yunosbosses", "malevolent_invert");
+    public static final Identifier KAMINO_FLASH_SHADER = Identifier.of("yunosbosses", "kamino_flash");
 
     public static int flashTicks = 0;
+    public static int kaminoFlashTicks = 0;
 
     public static void triggerFlash(int ticks) {
         flashTicks = Math.max(flashTicks, ticks);
+    }
+
+    public static void triggerKaminoFlash(int ticks) {
+        kaminoFlashTicks = Math.max(kaminoFlashTicks, ticks);
+    }
+
+    /**
+     * Triggers a 2-beat anime impact frame sequence for Thermobaric Kamino:
+     * brief monochrome negative inversion immediately followed by blinding solar-furnace burn.
+     */
+    public static void triggerThermobaricImpactFrames(int invertTicks, int solarTicks) {
+        flashTicks = Math.max(flashTicks, invertTicks);
+        kaminoFlashTicks = Math.max(kaminoFlashTicks, invertTicks + solarTicks);
     }
 
     public static void clearDomainShaders(MinecraftClient client) {
@@ -34,10 +49,13 @@ public class ShaderManager {
             }
         }
         Identifier activeId = client.gameRenderer.getPostProcessorId();
-        boolean activeFlash = DomainCutsceneManager.isInvertedFlashActive() || flashTicks > 0;
+        boolean activeInvert = DomainCutsceneManager.isInvertedFlashActive() || flashTicks > 0;
+        boolean activeKamino = kaminoFlashTicks > 0;
         if (!insideShrine && SHRINE_SHADER.equals(activeId)) {
             client.gameRenderer.clearPostProcessor();
-        } else if (!activeFlash && INVERT_SHADER.equals(activeId)) {
+        } else if (!activeInvert && INVERT_SHADER.equals(activeId)) {
+            client.gameRenderer.clearPostProcessor();
+        } else if (!activeKamino && KAMINO_FLASH_SHADER.equals(activeId)) {
             client.gameRenderer.clearPostProcessor();
         }
     }
@@ -49,14 +67,25 @@ public class ShaderManager {
             if (flashTicks > 0) {
                 flashTicks--;
             }
+            if (kaminoFlashTicks > 0) {
+                kaminoFlashTicks--;
+            }
 
             boolean cutsceneFlash = DomainCutsceneManager.isInvertedFlashActive();
-            boolean activeFlash = cutsceneFlash || (flashTicks > 0);
+            boolean activeInvert = cutsceneFlash || (flashTicks > 0);
 
-            // Inverted negative flash on cast activation / barrier explosion
-            if (activeFlash) {
+            // Priority 1: Inverted negative flash on cast activation / barrier explosion / thermobaric beat 1
+            if (activeInvert) {
                 if (!INVERT_SHADER.equals(client.gameRenderer.getPostProcessorId())) {
                     ((GameRendererAccessor) client.gameRenderer).invokeSetPostProcessor(INVERT_SHADER);
+                }
+                return;
+            }
+
+            // Priority 2: Kamino solar-furnace impact frame
+            if (kaminoFlashTicks > 0) {
+                if (!KAMINO_FLASH_SHADER.equals(client.gameRenderer.getPostProcessorId())) {
+                    ((GameRendererAccessor) client.gameRenderer).invokeSetPostProcessor(KAMINO_FLASH_SHADER);
                 }
                 return;
             }
@@ -86,7 +115,8 @@ public class ShaderManager {
                 }
             } else {
                 // If they step out or the domain ends, turn it off!
-                if (SHRINE_SHADER.equals(client.gameRenderer.getPostProcessorId()) || INVERT_SHADER.equals(client.gameRenderer.getPostProcessorId())) {
+                Identifier activeId = client.gameRenderer.getPostProcessorId();
+                if (SHRINE_SHADER.equals(activeId) || INVERT_SHADER.equals(activeId) || KAMINO_FLASH_SHADER.equals(activeId)) {
                     client.gameRenderer.clearPostProcessor();
                 }
             }

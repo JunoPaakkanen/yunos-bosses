@@ -22,9 +22,11 @@
   "client": [
     "AbstractClientPlayerEntityMixin",
     "ArmorFeatureRendererMixin",
+    "CameraMixin",
     "ClientInputMixin",
     "EntityRenderStateMixin",
     "GameRendererAccessor",
+    "GameRendererMixin",
     "GeoEntityRendererMixin",
     "GeoModelMixin",
     "GuiRendererMixin",

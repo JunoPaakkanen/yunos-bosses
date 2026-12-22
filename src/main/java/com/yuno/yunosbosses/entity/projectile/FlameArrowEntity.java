@@ -6,6 +6,7 @@ import com.yuno.yunosbosses.network.FlameShockwavePayload;
 import com.yuno.yunosbosses.particle.ModParticles;
 import com.yuno.yunosbosses.util.ActiveBarrier;
 import com.yuno.yunosbosses.util.BarrierManager;
+import com.yuno.yunosbosses.util.DelayedServerEffects;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Blocks;
@@ -41,6 +42,8 @@ import java.util.Optional;
 
 public class FlameArrowEntity extends ProjectileEntity {
     private static final TrackedData<Float> POTENCY = DataTracker.registerData(FlameArrowEntity.class, TrackedDataHandlerRegistry.FLOAT);
+    private static final TrackedData<Boolean> THERMOBARIC = DataTracker.registerData(FlameArrowEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    private static final TrackedData<Boolean> SINGLE_TARGET = DataTracker.registerData(FlameArrowEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
     public static final double MAX_RANGE = 100.0; // Strictly max 100 blocks travel distance
 
     private boolean hasDetonated = false;
@@ -70,6 +73,8 @@ public class FlameArrowEntity extends ProjectileEntity {
     @Override
     protected void initDataTracker(DataTracker.Builder builder) {
         builder.add(POTENCY, 1.0f);
+        builder.add(THERMOBARIC, false);
+        builder.add(SINGLE_TARGET, false);
     }
 
     public float getPotency() {
@@ -83,18 +88,20 @@ public class FlameArrowEntity extends ProjectileEntity {
     public void setThermobaricFinisher(float domainRadius) {
         this.isThermobaricFinisher = true;
         this.domainRadius = domainRadius;
+        this.dataTracker.set(THERMOBARIC, true);
     }
 
     public boolean isSingleTargetOnly() {
-        return this.singleTargetOnly;
+        return this.getWorld().isClient() ? this.dataTracker.get(SINGLE_TARGET) : this.singleTargetOnly;
     }
 
     public void setSingleTargetOnly(boolean singleTargetOnly) {
         this.singleTargetOnly = singleTargetOnly;
+        this.dataTracker.set(SINGLE_TARGET, singleTargetOnly);
     }
 
     public boolean isThermobaricFinisher() {
-        return this.isThermobaricFinisher;
+        return this.getWorld().isClient() ? this.dataTracker.get(THERMOBARIC) : this.isThermobaricFinisher;
     }
 
     @Override
@@ -194,10 +201,16 @@ public class FlameArrowEntity extends ProjectileEntity {
         // Spawn forced particle effects in flight
         spawnFlightParticles(prevPos, newPos, velocity);
 
-        // Play periodic rushing flame sound
-        if (this.age % 3 == 0) {
+        // Play periodic rushing supersonic flame-jet sound
+        if (!this.getWorld().isClient() && this.age % 3 == 0) {
+            float pitch = (this.isThermobaricFinisher ? 0.95f : 1.35f) + (this.random.nextFloat() * 0.25f);
             this.getWorld().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 1.5f, 1.4f + (this.random.nextFloat() * 0.3f));
+                    SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS,
+                    this.isThermobaricFinisher ? 2.4f : 1.6f, pitch);
+            if (this.isThermobaricFinisher && this.age % 6 == 0) {
+                this.getWorld().playSound(null, this.getX(), this.getY(), this.getZ(),
+                        SoundEvents.ENTITY_BLAZE_SHOOT, SoundCategory.PLAYERS, 1.8f, 0.55f);
+            }
         }
     }
 
@@ -299,39 +312,54 @@ public class FlameArrowEntity extends ProjectileEntity {
 
     private void spawnFlightParticles(Vec3d prevPos, Vec3d newPos, Vec3d velocity) {
         World world = this.getWorld();
+        if (velocity.lengthSquared() < 1e-6) return;
         Vec3d dir = velocity.normalize();
 
         Vec3d globalUp = new Vec3d(0, 1, 0);
         Vec3d rightDir = Math.abs(dir.y) > 0.99 ? new Vec3d(1, 0, 0) : dir.crossProduct(globalUp).normalize();
         Vec3d upDir = rightDir.crossProduct(dir).normalize();
 
-        int steps = this.isThermobaricFinisher ? 10 : 6;
+        boolean thermobaric = this.isThermobaricFinisher();
+        boolean singleTarget = this.isSingleTargetOnly();
+        int steps = thermobaric ? 9 : 6;
+
         for (int i = 0; i <= steps; i++) {
             double fraction = (double) i / steps;
             Vec3d pt = prevPos.lerp(newPos, fraction);
 
             if (world instanceof ServerWorld serverWorld) {
-                spawnForcedParticles(serverWorld, ParticleTypes.FLAME, pt.x, pt.y, pt.z, 2, 0.04, 0.04, 0.04, 0.01);
-                spawnForcedParticles(serverWorld, ParticleTypes.SOUL_FIRE_FLAME, pt.x, pt.y, pt.z, 1, 0.02, 0.02, 0.02, 0.005);
-                spawnForcedParticles(serverWorld, ModParticles.FLAME_EMBER_PARTICLE, pt.x, pt.y, pt.z, 1,
-                        -dir.x * 0.15, -dir.y * 0.15, -dir.z * 0.15, 0.08);
-
-                if (this.random.nextFloat() < (this.isThermobaricFinisher ? 0.45f : 0.25f)) {
-                    spawnForcedParticles(serverWorld, ParticleTypes.LAVA, pt.x, pt.y, pt.z, 1, 0.02, 0.02, 0.02, 0.0);
+                spawnForcedParticles(serverWorld, ParticleTypes.FLAME, pt.x, pt.y, pt.z, 2, 0.04, 0.04, 0.04, 0.015);
+                if (singleTarget) {
+                    spawnForcedParticles(serverWorld, ParticleTypes.SOUL_FIRE_FLAME, pt.x, pt.y, pt.z, 2, 0.02, 0.02, 0.02, 0.01);
+                } else {
+                    spawnForcedParticles(serverWorld, ModParticles.FLAME_EMBER_PARTICLE, pt.x, pt.y, pt.z, 1,
+                            -dir.x * 0.18, -dir.y * 0.18, -dir.z * 0.18, 0.09);
                 }
 
-                double spiralAngle = (this.age * 1.1) + (fraction * Math.PI * 2.0);
-                double spiralRadius = 0.35 + (getPotency() * 0.06);
+                if (this.random.nextFloat() < (thermobaric ? 0.50f : 0.25f)) {
+                    spawnForcedParticles(serverWorld, ParticleTypes.LAVA, pt.x, pt.y, pt.z, 1, 0.03, 0.03, 0.03, 0.0);
+                }
+
+                // Double opposing helical ember streams trailing around the 3D plasma wake
+                double spiralAngle = (this.age * 1.15) + (fraction * Math.PI * 2.0);
+                double spiralRadius = (thermobaric ? 0.55 : (singleTarget ? 0.24 : 0.38)) + (getPotency() * 0.05);
                 Vec3d spiralOffset = rightDir.multiply(Math.cos(spiralAngle) * spiralRadius)
                         .add(upDir.multiply(Math.sin(spiralAngle) * spiralRadius));
                 Vec3d spiralPt = pt.add(spiralOffset);
                 spawnForcedParticles(serverWorld, ParticleTypes.SMALL_FLAME, spiralPt.x, spiralPt.y, spiralPt.z, 1, 0.01, 0.01, 0.01, 0.005);
 
-                if (this.isThermobaricFinisher) {
-                    spawnForcedParticles(serverWorld, ParticleTypes.CAMPFIRE_COSY_SMOKE, pt.x, pt.y, pt.z, 1, 0.05, 0.05, 0.05, 0.01);
+                if (thermobaric) {
+                    Vec3d oppPt = pt.subtract(spiralOffset);
+                    spawnForcedParticles(serverWorld, ModParticles.FLAME_EMBER_PARTICLE, oppPt.x, oppPt.y, oppPt.z, 1, 0.02, 0.02, 0.02, 0.04);
                 }
             } else {
-                world.addParticleClient(ParticleTypes.FLAME, pt.x, pt.y, pt.z, 0.0, 0.0, 0.0);
+                // Local client micro-sparks to complement the 3D world-space ribbon trail
+                if (i % 2 == 0) {
+                    world.addParticleClient(ModParticles.FLAME_EMBER_PARTICLE, pt.x, pt.y, pt.z,
+                            -dir.x * 0.12 + (this.random.nextDouble() - 0.5) * 0.06,
+                            -dir.y * 0.12 + (this.random.nextDouble() - 0.5) * 0.06,
+                            -dir.z * 0.12 + (this.random.nextDouble() - 0.5) * 0.06);
+                }
             }
         }
 
@@ -398,10 +426,10 @@ public class FlameArrowEntity extends ProjectileEntity {
 
         if (hitEntity instanceof LivingEntity target && canHit(target)) {
             Vec3d hitPos = entityHitResult.getPos();
+            float potency = getPotency();
 
             // Barrier shielding check
             if (!isShieldedByBarrier(hitPos, target)) {
-                float potency = getPotency();
                 float baseDamage = 75.0F;
                 float damage = baseDamage * potency;
                 Entity owner = this.getOwner();
@@ -422,20 +450,37 @@ public class FlameArrowEntity extends ProjectileEntity {
                         SoundEvents.ITEM_SHIELD_BLOCK, SoundCategory.PLAYERS, 1.3f, 1.1f);
             }
 
-            // Concentrated direct incinerating impact audio
+            // Concentrated direct incinerating impact audio (razor pierce + incandescent snap)
             serverWorld.playSound(null, target.getX(), target.getY(), target.getZ(),
-                    SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 5.0f, 1.2f);
+                    SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 5.5f, 1.35f);
             serverWorld.playSound(null, target.getX(), target.getY(), target.getZ(),
-                    SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 6.0f, 0.85f);
+                    SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 6.5f, 0.9f);
             serverWorld.playSound(null, target.getX(), target.getY(), target.getZ(),
-                    SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 4.0f, 0.8f);
+                    SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.PLAYERS, 4.5f, 0.75f);
+            serverWorld.playSound(null, target.getX(), target.getY(), target.getZ(),
+                    SoundEvents.ITEM_TRIDENT_THUNDER, SoundCategory.PLAYERS, 3.2f, 1.45f);
+
+            // Send razor-focused localized piercing VFX packet (purely visual, ZERO AOE gameplay)
+            double targetY = target.getY() + target.getHeight() * 0.5;
+            Vec3d impactCenter = new Vec3d(target.getX(), targetY, target.getZ());
+            Vec3d impactDir = this.getVelocity().lengthSquared() > 1e-4 ? this.getVelocity().normalize() : new Vec3d(0, 0, 1);
+            FlameShockwavePayload directPayload = new FlameShockwavePayload(
+                    impactCenter,
+                    2.6f + potency * 0.6f,
+                    potency,
+                    FlameShockwavePayload.TYPE_DIRECT_HIT,
+                    impactDir
+            );
+            for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, impactCenter, 128.0)) {
+                ServerPlayNetworking.send(player, directPayload);
+            }
 
             // Localized direct-hit particles directly on victim's center (no ground destruction, no area shockwave)
-            double targetY = target.getY() + target.getHeight() * 0.5;
-            spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION, target.getX(), targetY, target.getZ(), 4, 0.3, 0.3, 0.3, 0.0);
-            spawnForcedParticles(serverWorld, ModParticles.FLAME_EXPLOSION_PARTICLE, target.getX(), targetY, target.getZ(), 10, 0.4, 0.4, 0.4, 0.08);
-            spawnForcedParticles(serverWorld, ModParticles.FLAME_EMBER_PARTICLE, target.getX(), targetY, target.getZ(), 25, 0.5, 0.5, 0.5, 0.15);
-            spawnForcedParticles(serverWorld, ParticleTypes.LAVA, target.getX(), targetY, target.getZ(), 10, 0.3, 0.3, 0.3, 0.05);
+            spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION, target.getX(), targetY, target.getZ(), 5, 0.35, 0.35, 0.35, 0.0);
+            spawnForcedParticles(serverWorld, ParticleTypes.FLAME, target.getX(), targetY, target.getZ(), 22, 0.35, 0.45, 0.35, 0.14);
+            spawnForcedParticles(serverWorld, ModParticles.FLAME_EXPLOSION_PARTICLE, target.getX(), targetY, target.getZ(), 12, 0.4, 0.4, 0.4, 0.08);
+            spawnForcedParticles(serverWorld, ModParticles.FLAME_EMBER_PARTICLE, target.getX(), targetY, target.getZ(), 32, 0.5, 0.5, 0.5, 0.22);
+            spawnForcedParticles(serverWorld, ParticleTypes.LAVA, target.getX(), targetY, target.getZ(), 14, 0.3, 0.3, 0.3, 0.08);
         } else {
             directHitMiss(entityHitResult.getPos());
             return;
@@ -463,9 +508,9 @@ public class FlameArrowEntity extends ProjectileEntity {
         serverWorld.playSound(null, pos.x, pos.y, pos.z,
                 SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 2.0f, 1.4f);
 
-        spawnForcedParticles(serverWorld, ParticleTypes.FLAME, pos.x, pos.y, pos.z, 12, 0.25, 0.25, 0.25, 0.06);
+        spawnForcedParticles(serverWorld, ParticleTypes.FLAME, pos.x, pos.y, pos.z, 14, 0.25, 0.25, 0.25, 0.08);
         spawnForcedParticles(serverWorld, ParticleTypes.SMOKE, pos.x, pos.y, pos.z, 8, 0.2, 0.2, 0.2, 0.03);
-        spawnForcedParticles(serverWorld, ModParticles.FLAME_EMBER_PARTICLE, pos.x, pos.y, pos.z, 10, 0.2, 0.2, 0.2, 0.08);
+        spawnForcedParticles(serverWorld, ModParticles.FLAME_EMBER_PARTICLE, pos.x, pos.y, pos.z, 14, 0.2, 0.2, 0.2, 0.12);
 
         this.discard();
     }
@@ -481,76 +526,124 @@ public class FlameArrowEntity extends ProjectileEntity {
 
         ServerWorld serverWorld = (ServerWorld) this.getWorld();
         float potency = getPotency();
+        boolean thermobaric = this.isThermobaricFinisher;
+        double pillarHeight = thermobaric ? (36.0 + (potency * 8.0)) : (22.0 + (potency * 6.0));
+        double basePillarRadius = (thermobaric ? 2.4 : 1.5) + (potency * 0.5);
 
-        // 1. Audio: Layered apocalyptic explosion sounds with high volume
-        float volumeMultiplier = this.isThermobaricFinisher ? 1.5f : 1.0f;
+        // 1. Audio: Layered multi-beat apocalyptic furnace detonation
+        float volumeMultiplier = thermobaric ? 1.55f : 1.05f;
         serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
-                SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 12.0f * volumeMultiplier, 0.5f);
+                SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 12.0f * volumeMultiplier, 0.52f);
         serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
-                SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 10.0f * volumeMultiplier, 0.45f);
+                SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 10.0f * volumeMultiplier, 0.42f);
         serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
-                SoundEvents.ENTITY_DRAGON_FIREBALL_EXPLODE, SoundCategory.PLAYERS, 10.0f * volumeMultiplier, 0.6f);
+                SoundEvents.ENTITY_DRAGON_FIREBALL_EXPLODE, SoundCategory.PLAYERS, 10.0f * volumeMultiplier, 0.58f);
         serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
-                SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, SoundCategory.PLAYERS, 8.0f * volumeMultiplier, 0.75f);
+                SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, SoundCategory.PLAYERS, 8.5f * volumeMultiplier, 0.72f);
 
-        // 2. Base Explosion Dome: Forced particle emission visible up to 512 blocks
-        int domeSparks = this.isThermobaricFinisher ? 12 : 6;
-        spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION_EMITTER, hitPos.x, hitPos.y + 0.5, hitPos.z, domeSparks, 1.5, 0.5, 1.5, 0.0);
-        spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION_EMITTER, hitPos.x, hitPos.y + 3.5, hitPos.z, domeSparks / 2, 2.0, 1.0, 2.0, 0.0);
-        spawnForcedParticles(serverWorld, ModParticles.FLAME_EXPLOSION_PARTICLE, hitPos.x, hitPos.y + 1.0, hitPos.z, this.isThermobaricFinisher ? 32 : 16, 2.5, 1.0, 2.5, 0.12);
+        // Staggered seismic bass shockwave, roaring furnace updraft & chunky Minecraft follow-up blasts
+        DelayedServerEffects.delay(4, () -> {
+            serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
+                    SoundEvents.ENTITY_WARDEN_SONIC_BOOM, SoundCategory.PLAYERS,
+                    (thermobaric ? 10.0f : 6.0f), thermobaric ? 0.42f : 0.55f);
+            serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
+                    SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS,
+                    (thermobaric ? 11.0f : 7.0f), 0.34f);
 
-        // 3. Colossal Vertical Pillar of Fire & Rolling Clouds
-        double pillarHeight = this.isThermobaricFinisher ? (36.0 + (potency * 8.0)) : (22.0 + (potency * 6.0));
-        for (double yOffset = 0; yOffset <= pillarHeight; yOffset += 0.6) {
-            double baseRadius = (this.isThermobaricFinisher ? 2.2 : 1.4) + (potency * 0.5);
-            double expansion = Math.max(0, (yOffset - 12.0) / (pillarHeight - 12.0)) * (this.isThermobaricFinisher ? 5.5 : 3.8);
-            double radius = baseRadius + expansion;
+            // Second-wave vanilla Minecraft explosions climbing up the fire pillar & mushroom top
+            spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION_EMITTER,
+                    hitPos.x, hitPos.y + pillarHeight * 0.35, hitPos.z, thermobaric ? 6 : 3, 2.8, 3.0, 2.8, 0.0);
+            spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION,
+                    hitPos.x, hitPos.y + pillarHeight * 0.75, hitPos.z, thermobaric ? 24 : 14, 4.2, 3.2, 4.2, 0.0);
+            spawnForcedParticles(serverWorld, ParticleTypes.FLAME,
+                    hitPos.x, hitPos.y + 4.0, hitPos.z, thermobaric ? 65 : 38, basePillarRadius * 1.4, 4.0, basePillarRadius * 1.4, 0.22);
+            spawnForcedParticles(serverWorld, ParticleTypes.LARGE_SMOKE,
+                    hitPos.x, hitPos.y + pillarHeight * 0.90, hitPos.z, thermobaric ? 36 : 20, 5.2, 2.2, 5.2, 0.08);
+        });
+        DelayedServerEffects.delay(13, () -> {
+            serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
+                    SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, SoundCategory.PLAYERS,
+                    (thermobaric ? 9.0f : 5.5f), 0.52f);
+            serverWorld.playSound(null, hitPos.x, hitPos.y, hitPos.z,
+                    SoundEvents.BLOCK_BLASTFURNACE_FIRE_CRACKLE, SoundCategory.PLAYERS,
+                    (thermobaric ? 8.0f : 5.0f), 0.55f);
 
-            int count = Math.max(8, (int) (radius * (this.isThermobaricFinisher ? 9 : 7)));
+            // Third-wave billowing smoke & lingering firebursts around the crown
+            spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION,
+                    hitPos.x, hitPos.y + pillarHeight * 0.92, hitPos.z, thermobaric ? 18 : 10, 5.0, 2.0, 5.0, 0.0);
+            spawnForcedParticles(serverWorld, ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                    hitPos.x, hitPos.y + pillarHeight, hitPos.z, thermobaric ? 32 : 18, 5.8, 1.8, 5.8, 0.06);
+        });
+
+        // 2. Base Explosion Dome: Chunky vanilla Minecraft explosion clouds & flames visible up to 512 blocks
+        int domeSparks = thermobaric ? 14 : 8;
+        spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION_EMITTER, hitPos.x, hitPos.y + 0.8, hitPos.z, domeSparks, 2.4, 0.8, 2.4, 0.0);
+        spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION_EMITTER, hitPos.x, hitPos.y + 4.2, hitPos.z, domeSparks / 2, 2.6, 1.4, 2.6, 0.0);
+        spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION, hitPos.x, hitPos.y + 2.0, hitPos.z, thermobaric ? 34 : 20, 4.2, 2.0, 4.2, 0.0);
+        spawnForcedParticles(serverWorld, ParticleTypes.LARGE_SMOKE, hitPos.x, hitPos.y + 1.8, hitPos.z, thermobaric ? 42 : 24, 3.8, 1.5, 3.8, 0.10);
+        spawnForcedParticles(serverWorld, ModParticles.FLAME_EXPLOSION_PARTICLE, hitPos.x, hitPos.y + 1.0, hitPos.z, thermobaric ? 34 : 18, 2.8, 1.2, 2.8, 0.14);
+
+        // 3. Colossal Vertical Pillar of Fire & Rolling Clouds (paired with client 3D Kamino Pillar mesh)
+        for (double yOffset = 0; yOffset <= pillarHeight; yOffset += 0.85) {
+            double expansion = Math.max(0, (yOffset - 12.0) / Math.max(1.0, pillarHeight - 12.0)) * (thermobaric ? 5.5 : 3.8);
+            double radius = basePillarRadius + expansion;
+
+            int count = Math.max(6, (int) (radius * (thermobaric ? 6 : 5)));
             for (int i = 0; i < count; i++) {
                 double angle = (2 * Math.PI * i) / count;
                 double px = hitPos.x + Math.cos(angle) * radius * (0.8 + serverWorld.random.nextDouble() * 0.4);
                 double pz = hitPos.z + Math.sin(angle) * radius * (0.8 + serverWorld.random.nextDouble() * 0.4);
 
-                spawnForcedParticles(serverWorld, ParticleTypes.FLAME, px, hitPos.y + yOffset, pz, 1, 0, 0.4, 0, 0.08);
+                spawnForcedParticles(serverWorld, ParticleTypes.FLAME, px, hitPos.y + yOffset, pz, 1, 0, 0.42, 0, 0.09);
 
-                if (serverWorld.random.nextFloat() < (this.isThermobaricFinisher ? 0.40f : 0.25f)) {
-                    spawnForcedParticles(serverWorld, ParticleTypes.LAVA, px, hitPos.y + yOffset, pz, 1, 0, 0.15, 0, 0.02);
+                if (serverWorld.random.nextFloat() < (thermobaric ? 0.38f : 0.24f)) {
+                    spawnForcedParticles(serverWorld, ParticleTypes.LAVA, px, hitPos.y + yOffset, pz, 1, 0, 0.18, 0, 0.02);
                 }
             }
 
-            if (yOffset % 1.8 < 0.6) {
+            if (yOffset % 2.4 < 0.85) {
                 spawnForcedParticles(serverWorld, ModParticles.FLAME_EXPLOSION_PARTICLE, hitPos.x, hitPos.y + yOffset, hitPos.z,
-                        this.isThermobaricFinisher ? 4 : 2, radius * 0.4, 0.3, radius * 0.4, 0.08);
+                        thermobaric ? 4 : 2, radius * 0.45, 0.3, radius * 0.45, 0.08);
+                spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION, hitPos.x, hitPos.y + yOffset, hitPos.z,
+                        thermobaric ? 3 : 2, radius * 0.65, 0.6, radius * 0.65, 0.0);
             }
 
             spawnForcedParticles(serverWorld, ParticleTypes.CAMPFIRE_COSY_SMOKE, hitPos.x, hitPos.y + yOffset, hitPos.z,
-                    this.isThermobaricFinisher ? 4 : 2, 0.6, 0.2, 0.6, 0.06);
+                    thermobaric ? 3 : 2, 0.9, 0.2, 0.9, 0.06);
         }
 
+        spawnForcedParticles(serverWorld, ParticleTypes.EXPLOSION_EMITTER, hitPos.x, hitPos.y + pillarHeight, hitPos.z,
+                thermobaric ? 8 : 4, 4.5, 1.5, 4.5, 0.0);
+        spawnForcedParticles(serverWorld, ParticleTypes.LARGE_SMOKE, hitPos.x, hitPos.y + pillarHeight, hitPos.z,
+                thermobaric ? 40 : 22, 5.0, 1.6, 5.0, 0.09);
         spawnForcedParticles(serverWorld, ModParticles.FLAME_EXPLOSION_PARTICLE, hitPos.x, hitPos.y + pillarHeight, hitPos.z,
-                this.isThermobaricFinisher ? 32 : 16, 4.0, 1.5, 4.0, 0.15);
+                thermobaric ? 32 : 16, 4.0, 1.5, 4.0, 0.15);
         spawnForcedParticles(serverWorld, ModParticles.FLAME_SHOCKWAVE_PARTICLE, hitPos.x, hitPos.y + pillarHeight, hitPos.z,
-                this.isThermobaricFinisher ? 8 : 4, 1.5, 0.2, 1.5, 0.0);
+                thermobaric ? 8 : 4, 1.5, 0.2, 1.5, 0.0);
 
-        // 4. Expanding Horizontal Fiery Shockwave Rings
+        // 4. Expanding Horizontal Fiery Shockwave Rings + Multi-Stage Client Detonation Packet
         spawnForcedParticles(serverWorld, ModParticles.FLAME_SHOCKWAVE_PARTICLE, hitPos.x, hitPos.y + 0.3, hitPos.z,
-                this.isThermobaricFinisher ? 12 : 6, 1.0, 0.1, 1.0, 0.08);
+                thermobaric ? 12 : 6, 1.0, 0.1, 1.0, 0.08);
 
-        float maxShockwaveRadius = this.isThermobaricFinisher
+        float maxShockwaveRadius = thermobaric
                 ? Math.max(this.domainRadius, 25.0f)
                 : (7.0f + (potency * 4.0f));
 
-        // Send expanding glowing orange shockwave circle waves packet to nearby clients
-        // (also triggers the thermobaric flash effect client-side when isThermobaricFinisher is true)
-        FlameShockwavePayload shockwavePayload = new FlameShockwavePayload(hitPos, maxShockwaveRadius + 2.5f, this.isThermobaricFinisher);
+        Vec3d impactDir = this.getVelocity().lengthSquared() > 1e-4 ? this.getVelocity().normalize() : new Vec3d(0, -1, 0);
+        FlameShockwavePayload shockwavePayload = new FlameShockwavePayload(
+                hitPos,
+                maxShockwaveRadius + 2.5f,
+                potency,
+                thermobaric ? FlameShockwavePayload.TYPE_THERMOBARIC : FlameShockwavePayload.TYPE_STANDARD,
+                impactDir
+        );
         for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, hitPos, 256.0)) {
             ServerPlayNetworking.send(player, shockwavePayload);
         }
 
-        double ringStep = this.isThermobaricFinisher ? 2.5 : 1.5;
+        double ringStep = thermobaric ? 2.8 : 1.7;
         for (double r = 1.5; r <= maxShockwaveRadius; r += ringStep) {
-            int ringPoints = (int) (r * (this.isThermobaricFinisher ? 10 : 14));
+            int ringPoints = (int) (r * (thermobaric ? 8 : 11));
             for (int i = 0; i < ringPoints; i++) {
                 double angle = (2 * Math.PI * i) / ringPoints;
                 double rx = Math.cos(angle);
@@ -566,7 +659,7 @@ public class FlameArrowEntity extends ProjectileEntity {
         }
 
         // 5. Blazing Cinders & Embers raining and billowing around the crater
-        int emberCount = this.isThermobaricFinisher
+        int emberCount = thermobaric
                 ? (int) (140 + potency * 60)
                 : (int) (70 + potency * 35);
         for (int i = 0; i < emberCount; i++) {
@@ -581,7 +674,7 @@ public class FlameArrowEntity extends ProjectileEntity {
                     hitPos.x + rx, hitPos.y + ry, hitPos.z + rz,
                     1, vx, vy, vz, 0.2);
 
-            if (this.isThermobaricFinisher && i % 2 == 0) {
+            if (thermobaric && i % 2 == 0) {
                 spawnForcedParticles(serverWorld, ParticleTypes.WHITE_ASH,
                         hitPos.x + rx, hitPos.y + ry, hitPos.z + rz,
                         1, 0.05, -0.05, 0.05, 0.02);
@@ -589,9 +682,9 @@ public class FlameArrowEntity extends ProjectileEntity {
         }
 
         // 6. Devastating Area Damage & Severe Knockback
-        float baseDamage = this.isThermobaricFinisher ? 110.0f : 75.0f;
+        float baseDamage = thermobaric ? 110.0f : 75.0f;
         float totalDamage = baseDamage * potency;
-        double effectRadius = this.isThermobaricFinisher
+        double effectRadius = thermobaric
                 ? Math.max(this.domainRadius, 25.0f)
                 : (6.5 + (potency * 3.5));
 
@@ -611,14 +704,14 @@ public class FlameArrowEntity extends ProjectileEntity {
                     continue;
                 }
 
-                float falloff = (float) Math.max(this.isThermobaricFinisher ? 0.55 : 0.40, 1.0 - (dist / effectRadius));
+                float falloff = (float) Math.max(thermobaric ? 0.55 : 0.40, 1.0 - (dist / effectRadius));
                 float finalDamage = totalDamage * falloff;
 
                 Entity owner = this.getOwner();
                 DamageSource source = ModDamageTypes.of(serverWorld, ModDamageTypes.FIRE_MAGIC, owner != null ? owner : this);
                 target.damage(serverWorld, source, finalDamage);
 
-                target.setOnFireFor((int) ((this.isThermobaricFinisher ? 25 : 15) + potency * 10));
+                target.setOnFireFor((int) ((thermobaric ? 25 : 15) + potency * 10));
 
                 Vec3d kbDir = target.getBoundingBox().getCenter().subtract(hitPos);
                 if (kbDir.lengthSquared() < 0.001) {
@@ -626,7 +719,7 @@ public class FlameArrowEntity extends ProjectileEntity {
                 } else {
                     kbDir = kbDir.normalize();
                 }
-                double kbMult = this.isThermobaricFinisher ? 2.8 : 2.0;
+                double kbMult = thermobaric ? 2.8 : 2.0;
                 Vec3d kb = kbDir.multiply(kbMult).add(0, 0.8, 0);
                 target.setVelocity(kb);
                 target.velocityModified = true;
@@ -634,12 +727,12 @@ public class FlameArrowEntity extends ProjectileEntity {
         }
 
         // 7. Scorched Ground & Fire Ignition
-        int fireRadius = (int) ((this.isThermobaricFinisher ? 7 : 3) + potency * (this.isThermobaricFinisher ? 4 : 2));
+        int fireRadius = (int) ((thermobaric ? 7 : 3) + potency * (thermobaric ? 4 : 2));
         BlockPos centerBlock = BlockPos.ofFloored(hitPos);
         for (int dx = -fireRadius; dx <= fireRadius; dx++) {
             for (int dz = -fireRadius; dz <= fireRadius; dz++) {
                 if ((dx * dx) + (dz * dz) <= fireRadius * fireRadius) {
-                    if (serverWorld.random.nextFloat() < (this.isThermobaricFinisher ? 0.45f : 0.65f)) {
+                    if (serverWorld.random.nextFloat() < (thermobaric ? 0.45f : 0.65f)) {
                         BlockPos targetGround = serverWorld.getTopPosition(Heightmap.Type.MOTION_BLOCKING, centerBlock.add(dx, 0, dz));
                         if (serverWorld.getBlockState(targetGround).isAir() &&
                                 serverWorld.getBlockState(targetGround.down()).isSolidBlock(serverWorld, targetGround.down())) {
@@ -742,6 +835,8 @@ public class FlameArrowEntity extends ProjectileEntity {
         this.setPotency(nbt.getFloat("Potency", 1.0f));
         this.isThermobaricFinisher = nbt.getBoolean("ThermobaricFinisher", false);
         this.singleTargetOnly = nbt.getBoolean("SingleTargetOnly", false);
+        this.dataTracker.set(THERMOBARIC, this.isThermobaricFinisher);
+        this.dataTracker.set(SINGLE_TARGET, this.singleTargetOnly);
         this.domainRadius = nbt.getFloat("DomainRadius", 0.0f);
         double sx = nbt.getDouble("StartX", Double.NaN);
         if (!Double.isNaN(sx)) {

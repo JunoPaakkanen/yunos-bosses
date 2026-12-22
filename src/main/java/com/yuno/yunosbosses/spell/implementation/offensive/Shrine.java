@@ -12,6 +12,8 @@ import com.yuno.yunosbosses.entity.damage.ModDamageTypes;
 import com.yuno.yunosbosses.entity.other.DomainShrineEntity;
 import com.yuno.yunosbosses.entity.projectile.FlameArrowEntity;
 import com.yuno.yunosbosses.item.custom.StaffItem;
+import com.yuno.yunosbosses.network.FlameArrowChargePayload;
+import com.yuno.yunosbosses.network.FlameArrowReleasePayload;
 import com.yuno.yunosbosses.network.PlayerAnimationPayload;
 import com.yuno.yunosbosses.particle.ModParticles;
 import com.yuno.yunosbosses.sound.ModSounds;
@@ -134,7 +136,7 @@ public class Shrine extends Spell {
         ServerWorld serverWorld = (ServerWorld) world;
 
         // Fuga sound effect
-        world.playSound(null, caster.getX(), caster.getY(), caster.getZ(), ModSounds.FUGA, SoundCategory.NEUTRAL, 1.0f, 1.0f + (caster.getRandom().nextFloat() * 0.2f - 0.1f));
+        world.playSound(null, caster.getX(), caster.getY(), caster.getZ(), ModSounds.FUGA, SoundCategory.NEUTRAL, 1.15f, 1.0f + (caster.getRandom().nextFloat() * 0.16f - 0.08f));
 
         // Apply staff power multiplier if using a staff
         float finalPotency = potency;
@@ -143,25 +145,35 @@ public class Shrine extends Spell {
         }
         final float effectivePotency = finalPotency;
 
-        // 1. Trigger player drawing animation across nearby clients and the caster
+        int chargeDurationTicks = 30;
+
+        // 1. Trigger player drawing animation & client-side 3D Flame Bow/Arrow VFX across nearby clients and caster
         Identifier animId = ModAnimationIds.FLAME_ARROW_ANIM;
+        FlameArrowChargePayload chargePayload = new FlameArrowChargePayload(
+                caster.getUuid(),
+                chargeDurationTicks,
+                effectivePotency,
+                false,
+                singleTargetOnly
+        );
         if (caster instanceof ServerPlayerEntity serverPlayer) {
             ServerPlayNetworking.send(serverPlayer, new PlayerAnimationPayload(caster.getUuid(), animId));
+            ServerPlayNetworking.send(serverPlayer, chargePayload);
         }
-        for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, caster.getPos(), 64)) {
+        for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, caster.getPos(), 128)) {
             if (player != caster) {
                 ServerPlayNetworking.send(player, new PlayerAnimationPayload(caster.getUuid(), animId));
+                ServerPlayNetworking.send(player, chargePayload);
             }
         }
 
         // 2. Play initial fire ignition audio
         world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 1.3f, 0.7f);
+                SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 1.4f, 0.68f);
         world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.BLOCK_BLASTFURNACE_FIRE_CRACKLE, SoundCategory.PLAYERS, 1.5f, 1.1f);
+                SoundEvents.BLOCK_BLASTFURNACE_FIRE_CRACKLE, SoundCategory.PLAYERS, 1.7f, 1.05f);
 
-        // 3. Extended Drawing sequence: 30 ticks
-        int chargeDurationTicks = 30;
+        // 3. Extended Drawing sequence: 30 ticks (subtle converging embers + escalating acoustic tension)
         for (int t = 1; t <= chargeDurationTicks; t++) {
             final int currentTick = t;
             DelayedServerEffects.delay(t, () -> {
@@ -174,16 +186,12 @@ public class Shrine extends Spell {
                 Vec3d rightDir = Math.abs(lookDir.y) > 0.99 ? new Vec3d(1, 0, 0) : lookDir.crossProduct(globalUp).normalize();
                 Vec3d upDir = rightDir.crossProduct(lookDir).normalize();
 
-                // Left hand: outstretched holding the front of the bow / arrow rest
                 double pushOut = Math.min(1.0, (double) currentTick / 22.0) * 0.14;
                 Vec3d leftHand = eyePos.add(lookDir.multiply(0.88 + pushOut))
-                        .add(rightDir.multiply(-0.28))
+                        .add(rightDir.multiply(-0.26))
                         .add(upDir.multiply(-0.18));
-
-                // Right hand: reaches forward at ticks 1-5, pulls back dramatically ticks 6-23
-                Vec3d startPos = leftHand.add(lookDir.multiply(-0.10)).add(rightDir.multiply(0.06));
-                Vec3d fullPullPos = eyePos.add(lookDir.multiply(0.38))
-                        .add(rightDir.multiply(0.24))
+                Vec3d fullPullPos = eyePos.add(lookDir.multiply(0.42))
+                        .add(rightDir.multiply(0.22))
                         .add(upDir.multiply(-0.18));
 
                 double drawProgress;
@@ -196,88 +204,52 @@ public class Shrine extends Spell {
                     drawProgress = 1.0;
                 }
 
-                Vec3d rightHand = startPos.lerp(fullPullPos, drawProgress);
+                Vec3d bowCenter = leftHand.lerp(fullPullPos, 0.35 * drawProgress);
 
-                // Trembling vibration when fully drawn
-                if (currentTick >= 23) {
-                    double tremble = Math.sin(currentTick * 2.3) * 0.008;
-                    rightHand = rightHand.add(upDir.multiply(tremble)).add(rightDir.multiply(tremble * 0.5));
-                }
-
-                Vec3d arrowDir = leftHand.subtract(rightHand).normalize();
-
-                // Formation particles
-                if (currentTick <= 5) {
-                    serverWorld.spawnParticles(ParticleTypes.FLAME, leftHand.x, leftHand.y, leftHand.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, startPos.x, startPos.y, startPos.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, leftHand.x, leftHand.y, leftHand.z, 0, 0, 0, 0, 0);
-                } else {
-                    int segments = Math.max(4, (int) (14 * drawProgress));
-                    for (int s = 0; s <= segments; s++) {
-                        double frac = (double) s / segments;
-                        Vec3d pt = rightHand.lerp(leftHand, frac);
-                        serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, pt.x, pt.y, pt.z, 0, 0, 0, 0, 0);
-
-                        if (s % 3 == 0 || currentTick >= 23) {
-                            serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, pt.x, pt.y, pt.z, 0, 0, 0, 0, 0);
-                        }
-                    }
-
-                    Vec3d tipPos = leftHand.add(arrowDir.multiply(0.24));
-                    Vec3d barbBase = leftHand.add(arrowDir.multiply(0.07));
-                    Vec3d leftBarb = barbBase.add(rightDir.multiply(-0.07)).add(upDir.multiply(0.035));
-                    Vec3d rightBarb = barbBase.add(rightDir.multiply(0.07)).add(upDir.multiply(-0.035));
-
-                    serverWorld.spawnParticles(ParticleTypes.FLAME, tipPos.x, tipPos.y, tipPos.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, leftBarb.x, leftBarb.y, leftBarb.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, rightBarb.x, rightBarb.y, rightBarb.z, 0, 0, 0, 0, 0);
-
-                    if (currentTick >= 20) {
-                        serverWorld.spawnParticles(ParticleTypes.CRIT, tipPos.x, tipPos.y, tipPos.z, 1, 0.02, 0.02, 0.02, 0.01);
-                    }
-
-                    if (drawProgress > 0.15) {
-                        double limbExt = 0.22 + 0.20 * drawProgress;
-                        Vec3d upperLimb = leftHand.add(upDir.multiply(limbExt)).add(rightDir.multiply(-0.05));
-                        Vec3d lowerLimb = leftHand.add(upDir.multiply(-limbExt)).add(rightDir.multiply(-0.05));
-
-                        serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, upperLimb.x, upperLimb.y, upperLimb.z, 0, 0, 0, 0, 0);
-                        serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, lowerLimb.x, lowerLimb.y, lowerLimb.z, 0, 0, 0, 0, 0);
-
-                        int stringSteps = 5;
-                        for (int i = 1; i < stringSteps; i++) {
-                            double f = (double) i / stringSteps;
-                            Vec3d pUpper = upperLimb.lerp(rightHand, f);
-                            Vec3d pLower = lowerLimb.lerp(rightHand, f);
-                            serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, pUpper.x, pUpper.y, pUpper.z, 0, 0, 0, 0, 0);
-                            serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, pLower.x, pLower.y, pLower.z, 0, 0, 0, 0, 0);
-                        }
-                    }
-
-                    Vec3d arrowCenter = rightHand.lerp(leftHand, 0.5);
-                    for (int i = 0; i < 2; i++) {
-                        double angle = caster.getRandom().nextDouble() * Math.PI * 2;
-                        double radius = 0.30 + caster.getRandom().nextDouble() * 0.25;
-                        Vec3d spawnPos = arrowCenter.add(rightDir.multiply(Math.cos(angle) * radius))
-                                .add(upDir.multiply(Math.sin(angle) * radius));
-                        Vec3d inwardVel = arrowCenter.subtract(spawnPos).multiply(0.25);
+                // Inward-spiraling ambient embers converging into the 3D rendered flame bow (lightweight so 1st-person view stays crisp)
+                if (currentTick >= 4 && currentTick <= 28) {
+                    int emberBursts = currentTick >= 20 ? 3 : 2;
+                    for (int i = 0; i < emberBursts; i++) {
+                        double angle = caster.getRandom().nextDouble() * Math.PI * 2.0;
+                        double radius = 0.75 + caster.getRandom().nextDouble() * 1.1;
+                        Vec3d spawnPos = bowCenter
+                                .add(rightDir.multiply(Math.cos(angle) * radius))
+                                .add(upDir.multiply(Math.sin(angle) * radius))
+                                .add(lookDir.multiply((caster.getRandom().nextDouble() - 0.3) * 0.5));
+                        Vec3d inwardVel = bowCenter.subtract(spawnPos).normalize().multiply(0.24);
                         serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE,
                                 spawnPos.x, spawnPos.y, spawnPos.z, 0,
-                                inwardVel.x, inwardVel.y, inwardVel.z, 0.25);
+                                inwardVel.x, inwardVel.y, inwardVel.z, 0.28);
                     }
                 }
 
-                if (currentTick % 7 == 0) {
-                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                            SoundEvents.BLOCK_CAMPFIRE_CRACKLE, SoundCategory.PLAYERS, 0.9f, 1.1f + (currentTick * 0.02f));
+                // Ground updraft heat embers around caster's feet at higher draw tension
+                if (currentTick >= 12 && currentTick % 2 == 0) {
+                    double feetAngle = caster.getRandom().nextDouble() * Math.PI * 2.0;
+                    double feetDist = 0.8 + caster.getRandom().nextDouble() * 1.2;
+                    double fx = caster.getX() + Math.cos(feetAngle) * feetDist;
+                    double fz = caster.getZ() + Math.sin(feetAngle) * feetDist;
+                    serverWorld.spawnParticles(ParticleTypes.FLAME, fx, caster.getY() + 0.1, fz, 0, 0.0, 0.16, 0.0, 0.15);
                 }
-                if (currentTick == 22) {
+
+                // Escalating furnace audio curve (brief silent inhale ticks 27-29 before release!)
+                if (currentTick == 6 || currentTick == 12 || currentTick == 18) {
                     world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                            SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.PLAYERS, 0.7f, 1.7f);
+                            SoundEvents.BLOCK_CAMPFIRE_CRACKLE, SoundCategory.PLAYERS, 1.0f, 1.05f + (currentTick * 0.025f));
                 }
-                if (currentTick == 26) {
+                if (currentTick == 16) {
                     world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                            SoundEvents.ITEM_FLINTANDSTEEL_USE, SoundCategory.PLAYERS, 0.9f, 1.3f);
+                            SoundEvents.BLOCK_BLASTFURNACE_FIRE_CRACKLE, SoundCategory.PLAYERS, 1.4f, 1.35f);
+                }
+                if (currentTick == 21) {
+                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.PLAYERS, 0.85f, 1.65f);
+                }
+                if (currentTick == 25) {
+                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.ITEM_FLINTANDSTEEL_USE, SoundCategory.PLAYERS, 1.0f, 1.35f);
+                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.ENTITY_BLAZE_SHOOT, SoundCategory.PLAYERS, 0.55f, 1.65f);
                 }
             });
         }
@@ -291,26 +263,46 @@ public class Shrine extends Spell {
 
     public void launchFlameArrow(ServerWorld serverWorld, LivingEntity caster, float potency, boolean singleTargetOnly) {
         Vec3d eyePos = caster.getEyePos();
-        Vec3d lookDir = caster.getRotationVec(1.0F);
+        Vec3d lookDir = caster.getRotationVec(1.0F).normalize();
         Vec3d globalUp = new Vec3d(0, 1, 0);
         Vec3d rightDir = Math.abs(lookDir.y) > 0.99 ? new Vec3d(1, 0, 0) : lookDir.crossProduct(globalUp).normalize();
         Vec3d upDir = rightDir.crossProduct(lookDir).normalize();
 
-        // 1. Powerful launch sounds
+        // 1. Powerful layered launch sounds (sharp snap + heavy bow twang + roaring fire jet + supersonic air tear)
         serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 2.2f, 1.5f);
+                SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 2.4f, 1.48f);
         serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.PLAYERS, 2.0f, 0.5f);
+                SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.PLAYERS, 2.2f, 0.48f);
         serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 2.5f, 1.1f);
+                SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 2.8f, 0.95f);
+        serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                SoundEvents.ENTITY_WITHER_SHOOT, SoundCategory.PLAYERS, 1.4f, 0.72f);
 
-        // 2. Custom fiery shockwave forward
-        Vec3d muzzlePos = eyePos.add(lookDir.multiply(1.02)).add(rightDir.multiply(-0.28)).add(upDir.multiply(-0.18));
+        // 2. Broadcast client release muzzle VFX + launch camera recoil & FOV snap-out
+        Vec3d muzzlePos = eyePos.add(lookDir.multiply(1.05)).add(rightDir.multiply(-0.18)).add(upDir.multiply(-0.14));
+        FlameArrowReleasePayload releasePayload = new FlameArrowReleasePayload(
+                caster.getUuid(),
+                muzzlePos,
+                lookDir,
+                potency,
+                false,
+                singleTargetOnly
+        );
+        if (caster instanceof ServerPlayerEntity serverPlayer) {
+            ServerPlayNetworking.send(serverPlayer, releasePayload);
+        }
+        for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, caster.getPos(), 128)) {
+            if (player != caster) {
+                ServerPlayNetworking.send(player, releasePayload);
+            }
+        }
+
+        // 3. Custom fiery muzzle particles forward
         serverWorld.spawnParticles(ModParticles.FLAME_SHOCKWAVE_PARTICLE, muzzlePos.x, muzzlePos.y, muzzlePos.z, 1, 0, 0, 0, 0);
-        serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, muzzlePos.x, muzzlePos.y, muzzlePos.z, 12, lookDir.x * 0.3, lookDir.y * 0.3, lookDir.z * 0.3, 0.15);
-        serverWorld.spawnParticles(ParticleTypes.FLAME, muzzlePos.x, muzzlePos.y, muzzlePos.z, 10, lookDir.x * 0.4, lookDir.y * 0.4, lookDir.z * 0.4, 0.25);
+        serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, muzzlePos.x, muzzlePos.y, muzzlePos.z, 16, lookDir.x * 0.35, lookDir.y * 0.35, lookDir.z * 0.35, 0.18);
+        serverWorld.spawnParticles(ParticleTypes.FLAME, muzzlePos.x, muzzlePos.y, muzzlePos.z, 12, lookDir.x * 0.45, lookDir.y * 0.45, lookDir.z * 0.45, 0.28);
 
-        // 3. Spawn the Flame Arrow projectile directly along the sightline
+        // 4. Spawn the Flame Arrow projectile directly along the sightline
         Vec3d arrowSpawnPos = eyePos.add(lookDir.multiply(0.2));
         FlameArrowEntity arrow = new FlameArrowEntity(ModEntities.FLAME_ARROW, serverWorld, caster, potency);
         arrow.setPosition(arrowSpawnPos.x, arrowSpawnPos.y, arrowSpawnPos.z);

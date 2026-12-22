@@ -3,6 +3,7 @@ package com.yuno.yunosbosses.mixin;
 import com.yuno.yunosbosses.animation.ModAnimations;
 import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.render.BlackFlashClientHelper;
+import com.yuno.yunosbosses.render.FlameArrowClientHelper;
 import com.zigythebird.playeranim.animation.PlayerAnimationController;
 import com.zigythebird.playeranim.api.PlayerAnimationAccess;
 import com.zigythebird.playeranimcore.animation.RawAnimation;
@@ -40,6 +41,12 @@ public abstract class AbstractClientPlayerEntityMixin {
         float bfFovMultiplier = BlackFlashClientHelper.getFovMultiplier();
         if (bfFovMultiplier != 1.0F) {
             cir.setReturnValue(cir.getReturnValue() * bfFovMultiplier);
+        }
+
+        // Apply Flame Arrow draw zoom-in, release snap-out, and detonation shockwave FOV curve
+        float flameFovMultiplier = FlameArrowClientHelper.getFovMultiplier();
+        if (flameFovMultiplier != 1.0F) {
+            cir.setReturnValue(cir.getReturnValue() * flameFovMultiplier);
         }
     }
 

@@ -9,6 +9,8 @@ import com.yuno.yunosbosses.entity.damage.ModDamageTypes;
 import com.yuno.yunosbosses.entity.other.DomainShrineEntity;
 import com.yuno.yunosbosses.entity.projectile.FlameArrowEntity;
 import com.yuno.yunosbosses.item.custom.StaffItem;
+import com.yuno.yunosbosses.network.FlameArrowChargePayload;
+import com.yuno.yunosbosses.network.FlameArrowReleasePayload;
 import com.yuno.yunosbosses.network.PlayerAnimationPayload;
 import com.yuno.yunosbosses.particle.ModParticles;
 import com.yuno.yunosbosses.sound.ModSounds;
@@ -201,11 +203,11 @@ public class DomainExpansionShrine extends DomainExpansion {
         ServerWorld serverWorld = (ServerWorld) world;
 
         world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                ModSounds.FUGA, SoundCategory.PLAYERS, 2.5f, 1.0f);
+                ModSounds.FUGA, SoundCategory.PLAYERS, 2.8f, 0.96f);
         world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.PLAYERS, 1.8f, 0.75f);
+                SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.PLAYERS, 2.0f, 0.72f);
         world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.BLOCK_BLASTFURNACE_FIRE_CRACKLE, SoundCategory.PLAYERS, 2.0f, 0.85f);
+                SoundEvents.BLOCK_BLASTFURNACE_FIRE_CRACKLE, SoundCategory.PLAYERS, 2.2f, 0.82f);
 
         float potency = switch (chargeLevel) {
             case 2 -> 1.5F;
@@ -217,18 +219,27 @@ public class DomainExpansionShrine extends DomainExpansion {
         }
         final float finalPotency = potency;
 
-        Identifier animId = ModAnimationIds.FLAME_ARROW_ANIM;
-        if (caster instanceof ServerPlayerEntity serverPlayer) {
-            ServerPlayNetworking.send(serverPlayer, new PlayerAnimationPayload(caster.getUuid(), animId));
-        }
-        for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, caster.getPos(), 96)) {
-            if (player != caster) {
-                ServerPlayNetworking.send(player, new PlayerAnimationPayload(caster.getUuid(), animId));
-            }
-        }
-
         int chargeDurationTicks = 30;
         float domainRadius = barrier.getRadius();
+
+        Identifier animId = ModAnimationIds.FLAME_ARROW_ANIM;
+        FlameArrowChargePayload chargePayload = new FlameArrowChargePayload(
+                caster.getUuid(),
+                chargeDurationTicks,
+                finalPotency,
+                true,
+                false
+        );
+        if (caster instanceof ServerPlayerEntity serverPlayer) {
+            ServerPlayNetworking.send(serverPlayer, new PlayerAnimationPayload(caster.getUuid(), animId));
+            ServerPlayNetworking.send(serverPlayer, chargePayload);
+        }
+        for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, caster.getPos(), 160)) {
+            if (player != caster) {
+                ServerPlayNetworking.send(player, new PlayerAnimationPayload(caster.getUuid(), animId));
+                ServerPlayNetworking.send(player, chargePayload);
+            }
+        }
 
         for (int t = 1; t <= chargeDurationTicks; t++) {
             final int currentTick = t;
@@ -243,12 +254,10 @@ public class DomainExpansionShrine extends DomainExpansion {
                 Vec3d upDir = rightDir.crossProduct(lookDir).normalize();
 
                 double pushOut = Math.min(1.0, (double) currentTick / 22.0) * 0.14;
-                Vec3d leftHand = eyePos.add(lookDir.multiply(0.88 + pushOut))
-                        .add(rightDir.multiply(-0.28))
+                Vec3d leftHand = eyePos.add(lookDir.multiply(0.92 + pushOut))
+                        .add(rightDir.multiply(-0.26))
                         .add(upDir.multiply(-0.18));
-
-                Vec3d startPos = leftHand.add(lookDir.multiply(-0.10)).add(rightDir.multiply(0.06));
-                Vec3d fullPullPos = eyePos.add(lookDir.multiply(0.38))
+                Vec3d fullPullPos = eyePos.add(lookDir.multiply(0.40))
                         .add(rightDir.multiply(0.24))
                         .add(upDir.multiply(-0.18));
 
@@ -262,86 +271,56 @@ public class DomainExpansionShrine extends DomainExpansion {
                     drawProgress = 1.0;
                 }
 
-                Vec3d rightHand = startPos.lerp(fullPullPos, drawProgress);
-                if (currentTick >= 23) {
-                    double tremble = Math.sin(currentTick * 2.3) * 0.010;
-                    rightHand = rightHand.add(upDir.multiply(tremble)).add(rightDir.multiply(tremble * 0.5));
-                }
+                Vec3d bowCenter = leftHand.lerp(fullPullPos, 0.35 * drawProgress);
 
-                Vec3d arrowDir = leftHand.subtract(rightHand).normalize();
-
-                if (currentTick <= 5) {
-                    serverWorld.spawnParticles(ParticleTypes.FLAME, leftHand.x, leftHand.y, leftHand.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, startPos.x, startPos.y, startPos.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, leftHand.x, leftHand.y, leftHand.z, 0, 0, 0, 0, 0);
-                } else {
-                    int segments = Math.max(5, (int) (16 * drawProgress));
-                    for (int s = 0; s <= segments; s++) {
-                        double frac = (double) s / segments;
-                        Vec3d pt = rightHand.lerp(leftHand, frac);
-                        serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, pt.x, pt.y, pt.z, 0, 0, 0, 0, 0);
-                        if (s % 2 == 0 || currentTick >= 20) {
-                            serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, pt.x, pt.y, pt.z, 0, 0, 0, 0, 0);
-                        }
-                    }
-
-                    Vec3d tipPos = leftHand.add(arrowDir.multiply(0.28));
-                    Vec3d barbBase = leftHand.add(arrowDir.multiply(0.08));
-                    Vec3d leftBarb = barbBase.add(rightDir.multiply(-0.08)).add(upDir.multiply(0.04));
-                    Vec3d rightBarb = barbBase.add(rightDir.multiply(0.08)).add(upDir.multiply(-0.04));
-
-                    serverWorld.spawnParticles(ParticleTypes.FLAME, tipPos.x, tipPos.y, tipPos.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, leftBarb.x, leftBarb.y, leftBarb.z, 0, 0, 0, 0, 0);
-                    serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, rightBarb.x, rightBarb.y, rightBarb.z, 0, 0, 0, 0, 0);
-
-                    if (currentTick >= 18) {
-                        serverWorld.spawnParticles(ParticleTypes.CRIT, tipPos.x, tipPos.y, tipPos.z, 2, 0.03, 0.03, 0.03, 0.02);
-                    }
-
-                    if (drawProgress > 0.15) {
-                        double limbExt = 0.26 + 0.24 * drawProgress;
-                        Vec3d upperLimb = leftHand.add(upDir.multiply(limbExt)).add(rightDir.multiply(-0.06));
-                        Vec3d lowerLimb = leftHand.add(upDir.multiply(-limbExt)).add(rightDir.multiply(-0.06));
-
-                        serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, upperLimb.x, upperLimb.y, upperLimb.z, 0, 0, 0, 0, 0);
-                        serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, lowerLimb.x, lowerLimb.y, lowerLimb.z, 0, 0, 0, 0, 0);
-
-                        for (int i = 1; i < 6; i++) {
-                            double f = (double) i / 6.0;
-                            Vec3d pUpper = upperLimb.lerp(rightHand, f);
-                            Vec3d pLower = lowerLimb.lerp(rightHand, f);
-                            serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, pUpper.x, pUpper.y, pUpper.z, 0, 0, 0, 0, 0);
-                            serverWorld.spawnParticles(ParticleTypes.SMALL_FLAME, pLower.x, pLower.y, pLower.z, 0, 0, 0, 0, 0);
-                        }
-                    }
-                }
-
-                Vec3d bowCenter = rightHand.lerp(leftHand, 0.5);
-                for (int p = 0; p < 8; p++) {
+                // Dramatic atmospheric fuel-pull: pulverized domain dust, white ash & blazing embers streaming inward
+                for (int p = 0; p < 10; p++) {
                     double pAngle = caster.getRandom().nextDouble() * Math.PI * 2.0;
-                    double pDist = 3.0 + caster.getRandom().nextDouble() * 10.0;
-                    double pY = (caster.getRandom().nextDouble() - 0.5) * 4.0;
+                    double pDist = 3.5 + caster.getRandom().nextDouble() * 12.0;
+                    double pY = (caster.getRandom().nextDouble() - 0.45) * 5.0;
                     Vec3d fuelOrigin = bowCenter.add(Math.cos(pAngle) * pDist, pY, Math.sin(pAngle) * pDist);
-                    Vec3d suckVelocity = bowCenter.subtract(fuelOrigin).normalize().multiply(0.45);
+                    Vec3d suckVelocity = bowCenter.subtract(fuelOrigin).normalize().multiply(0.52);
 
                     if (p % 2 == 0) {
                         serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE,
                                 fuelOrigin.x, fuelOrigin.y, fuelOrigin.z, 0,
-                                suckVelocity.x, suckVelocity.y, suckVelocity.z, 0.35);
+                                suckVelocity.x, suckVelocity.y, suckVelocity.z, 0.42);
                     } else {
                         serverWorld.spawnParticles(ParticleTypes.WHITE_ASH,
                                 fuelOrigin.x, fuelOrigin.y, fuelOrigin.z, 0,
-                                suckVelocity.x, suckVelocity.y, suckVelocity.z, 0.25);
+                                suckVelocity.x, suckVelocity.y, suckVelocity.z, 0.28);
                     }
                 }
 
-                if (currentTick % 6 == 0) {
-                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                            SoundEvents.BLOCK_CAMPFIRE_CRACKLE, SoundCategory.PLAYERS, 1.0f, 1.0f + (currentTick * 0.02f));
+                // Swirling updraft flames around caster's feet as furnace pressure peaks
+                if (currentTick >= 8) {
+                    for (int k = 0; k < 2; k++) {
+                        double ringAngle = (currentTick * 0.45) + (k * Math.PI);
+                        double ringRadius = 1.6 + (1.0 - drawProgress) * 1.4;
+                        double fx = caster.getX() + Math.cos(ringAngle) * ringRadius;
+                        double fz = caster.getZ() + Math.sin(ringAngle) * ringRadius;
+                        serverWorld.spawnParticles(ParticleTypes.FLAME, fx, caster.getY() + 0.15, fz, 0, 0, 0.22, 0, 0.18);
+                    }
                 }
-                if (currentTick == 22) {
+
+                // Escalating apocalyptic furnace audio curve (brief silent inhale ticks 27-29!)
+                if (currentTick == 6 || currentTick == 12 || currentTick == 18) {
                     world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                            SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.PLAYERS, 1.2f, 1.8f);
+                            SoundEvents.BLOCK_CAMPFIRE_CRACKLE, SoundCategory.PLAYERS, 1.3f, 0.95f + (currentTick * 0.025f));
+                }
+                if (currentTick == 15) {
+                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.BLOCK_BLASTFURNACE_FIRE_CRACKLE, SoundCategory.PLAYERS, 2.0f, 1.2f);
+                }
+                if (currentTick == 21) {
+                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.BLOCK_RESPAWN_ANCHOR_CHARGE, SoundCategory.PLAYERS, 1.6f, 1.85f);
+                }
+                if (currentTick == 25) {
+                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.ITEM_FLINTANDSTEEL_USE, SoundCategory.PLAYERS, 1.4f, 1.25f);
+                    world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                            SoundEvents.ENTITY_BLAZE_SHOOT, SoundCategory.PLAYERS, 0.9f, 1.5f);
                 }
             });
         }
@@ -350,17 +329,39 @@ public class DomainExpansionShrine extends DomainExpansion {
             if (!caster.isAlive()) return;
             Vec3d eyePos = caster.getEyePos();
             Vec3d lookDir = caster.getRotationVec(1.0F).normalize();
+            Vec3d globalUp = new Vec3d(0, 1, 0);
+            Vec3d rightDir = Math.abs(lookDir.y) > 0.99 ? new Vec3d(1, 0, 0) : lookDir.crossProduct(globalUp).normalize();
+            Vec3d upDir = rightDir.crossProduct(lookDir).normalize();
 
             serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                    SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 3.0f, 1.4f);
+                    SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 3.6f, 1.35f);
             serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                    SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.PLAYERS, 2.5f, 0.5f);
+                    SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.PLAYERS, 2.8f, 0.45f);
             serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                    SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 3.0f, 1.0f);
+                    SoundEvents.ITEM_FIRECHARGE_USE, SoundCategory.PLAYERS, 3.6f, 0.85f);
+            serverWorld.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                    SoundEvents.ENTITY_WITHER_SHOOT, SoundCategory.PLAYERS, 2.0f, 0.65f);
 
-            Vec3d muzzlePos = eyePos.add(lookDir.multiply(1.0));
+            Vec3d muzzlePos = eyePos.add(lookDir.multiply(1.1)).add(rightDir.multiply(-0.18)).add(upDir.multiply(-0.14));
+            FlameArrowReleasePayload releasePayload = new FlameArrowReleasePayload(
+                    caster.getUuid(),
+                    muzzlePos,
+                    lookDir,
+                    finalPotency,
+                    true,
+                    false
+            );
+            if (caster instanceof ServerPlayerEntity serverPlayer) {
+                ServerPlayNetworking.send(serverPlayer, releasePayload);
+            }
+            for (ServerPlayerEntity player : PlayerLookup.around(serverWorld, caster.getPos(), 160)) {
+                if (player != caster) {
+                    ServerPlayNetworking.send(player, releasePayload);
+                }
+            }
+
             serverWorld.spawnParticles(ModParticles.FLAME_SHOCKWAVE_PARTICLE, muzzlePos.x, muzzlePos.y, muzzlePos.z, 2, 0, 0, 0, 0);
-            serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, muzzlePos.x, muzzlePos.y, muzzlePos.z, 16, lookDir.x * 0.4, lookDir.y * 0.4, lookDir.z * 0.4, 0.2);
+            serverWorld.spawnParticles(ModParticles.FLAME_EMBER_PARTICLE, muzzlePos.x, muzzlePos.y, muzzlePos.z, 22, lookDir.x * 0.45, lookDir.y * 0.45, lookDir.z * 0.45, 0.25);
 
             Vec3d arrowSpawnPos = eyePos.add(lookDir.multiply(0.25));
             FlameArrowEntity arrow = new FlameArrowEntity(ModEntities.FLAME_ARROW, serverWorld, caster, finalPotency);

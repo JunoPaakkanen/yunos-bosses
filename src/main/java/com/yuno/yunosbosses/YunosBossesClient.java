@@ -12,6 +12,7 @@ import com.yuno.yunosbosses.render.gui.DomainClashClient;
 import com.yuno.yunosbosses.render.gui.DomainClashOverlay;
 import com.yuno.yunosbosses.render.gui.DomainCutsceneManager;
 import com.yuno.yunosbosses.render.gui.DomainCutsceneOverlay;
+import com.yuno.yunosbosses.render.gui.FlameArrowHudOverlay;
 import com.yuno.yunosbosses.render.gui.SpellChargeHudOverlay;
 import com.yuno.yunosbosses.util.BeamManager;
 import com.yuno.yunosbosses.util.BarrierManager;
@@ -42,13 +43,14 @@ public class YunosBossesClient implements ClientModInitializer {
         BarrierManager.clearClientBarriers();
         SimpleDomainManager.clearClient();
         BeamManager.clear();
-        FlameArrowClientHelper.ACTIVE_SHOCKWAVE_WAVES.clear();
+        FlameArrowClientHelper.clearAll();
         ProjectionSorceryRenderer.clear();
         BlackFlashRenderer.clear();
         BlackFlashClientHelper.reset();
         DomainCutsceneManager.cancelCutscene();
         DomainClashClient.reset();
         ShaderManager.flashTicks = 0;
+        ShaderManager.kaminoFlashTicks = 0;
         ShaderManager.clearDomainShaders(client);
     }
 
@@ -92,6 +94,7 @@ public class YunosBossesClient implements ClientModInitializer {
         ModAnimations.registerAnimations();
 
         // Register custom HUD
+        HudRenderCallback.EVENT.register(new FlameArrowHudOverlay());
         HudRenderCallback.EVENT.register(new AbilityHudOverlay());
         HudRenderCallback.EVENT.register(new DomainCutsceneOverlay());
         HudRenderCallback.EVENT.register(new DomainClashOverlay());
@@ -183,13 +186,43 @@ public class YunosBossesClient implements ClientModInitializer {
             });
         });
 
-        // Receiver for Flame Arrow expanding glowing orange edge circles & thermobaric flash
+        // Receiver for Flame Arrow 3D Bow Charge VFX & Camera Tension
+        ClientPlayNetworking.registerGlobalReceiver(FlameArrowChargePayload.ID, (payload, context) -> {
+            context.client().execute(() -> {
+                FlameArrowClientHelper.onChargeStart(
+                        payload.casterUuid(),
+                        payload.durationTicks(),
+                        payload.potency(),
+                        payload.isThermobaric(),
+                        payload.singleTargetOnly()
+                );
+            });
+        });
+
+        // Receiver for Flame Arrow Release Muzzle Burst & Launch Recoil
+        ClientPlayNetworking.registerGlobalReceiver(FlameArrowReleasePayload.ID, (payload, context) -> {
+            context.client().execute(() -> {
+                FlameArrowClientHelper.onRelease(
+                        payload.casterUuid(),
+                        payload.origin(),
+                        payload.direction(),
+                        payload.potency(),
+                        payload.isThermobaric(),
+                        payload.singleTargetOnly()
+                );
+            });
+        });
+
+        // Receiver for Flame Arrow Multi-Stage Kamino Detonations & Single-Target Direct Hits
         ClientPlayNetworking.registerGlobalReceiver(FlameShockwavePayload.ID, (payload, context) -> {
             context.client().execute(() -> {
-                FlameArrowClientHelper.addShockwaveWaves(payload.center(), payload.maxRadius(), payload.isThermobaric());
-                if (payload.isThermobaric()) {
-                    FlameArrowClientHelper.onThermobaricDetonation();
-                }
+                FlameArrowClientHelper.onDetonation(
+                        payload.center(),
+                        payload.maxRadius(),
+                        payload.potency(),
+                        payload.impactType(),
+                        payload.impactDirection()
+                );
             });
         });
 
