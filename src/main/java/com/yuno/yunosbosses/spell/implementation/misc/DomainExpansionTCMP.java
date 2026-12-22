@@ -133,6 +133,22 @@ public class DomainExpansionTCMP extends DomainExpansion {
             return;
         }
 
+        // 1b. Domain Cast Cooldown Check
+        if (DomainClashManager.hasDomainCastCooldown(caster.getUuid())) {
+            int remainingSec = DomainClashManager.getDomainCastCooldownSeconds(caster.getUuid());
+            if (caster instanceof PlayerEntity player) {
+                player.sendMessage(Text.literal("\u00a7cDomain Expansion is on cooldown! (" + remainingSec + "s remaining)\u00a7r"), true);
+                world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                        SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 1.0f, 0.8f);
+            }
+            return;
+        }
+
+        if (DomainClashManager.isEntityClashing(caster.getUuid())
+                || DomainClashManager.isEntityCastingPendingDomain(caster.getUuid())) {
+            return;
+        }
+
         // 2. Play Domain Expansion Voiceline / Chant
         caster.getWorld().playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                 ModSounds.DOMAIN_EXPANSION_TCMP, SoundCategory.PLAYERS, 2.5f, 1.0f);

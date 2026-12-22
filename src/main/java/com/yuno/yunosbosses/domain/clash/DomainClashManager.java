@@ -58,6 +58,7 @@ public class DomainClashManager {
 
     public static final int CLASH_DURATION_TICKS = 100; // 5.0 seconds
     public static final int BURNOUT_DURATION_TICKS = 300; // 15 seconds of Technique Burnout on loss
+    public static final int DOMAIN_CAST_COOLDOWN_TICKS = 200; // 10 seconds cooldown on domain casting
     public static final float MASH_SCORE_PER_TAP = 3.6f;
     public static final int MIN_TICKS_BETWEEN_TAPS = 2; // Cap at 10 taps/sec server-side to prevent packet flood exploits
 
@@ -70,10 +71,14 @@ public class DomainClashManager {
     // Technique burnout tracker: UUID -> remaining ticks
     private static final Map<UUID, Integer> BURNOUT_MAP = new ConcurrentHashMap<>();
 
+    // Domain casting cooldown tracker: UUID -> remaining ticks
+    private static final Map<UUID, Integer> DOMAIN_CAST_COOLDOWN_MAP = new ConcurrentHashMap<>();
+
     public static void onServerStopping() {
         PENDING_CASTS.clear();
         ACTIVE_CLASHES.clear();
         BURNOUT_MAP.clear();
+        DOMAIN_CAST_COOLDOWN_MAP.clear();
     }
 
     // --- BURNOUT MANAGEMENT ---
@@ -96,6 +101,30 @@ public class DomainClashManager {
 
     public static void removeBurnout(UUID uuid) {
         BURNOUT_MAP.remove(uuid);
+    }
+
+    // --- DOMAIN CAST COOLDOWN MANAGEMENT ---
+
+    public static boolean hasDomainCastCooldown(UUID uuid) {
+        if (uuid == null) return false;
+        Integer ticks = DOMAIN_CAST_COOLDOWN_MAP.get(uuid);
+        return ticks != null && ticks > 0;
+    }
+
+    public static int getDomainCastCooldownSeconds(UUID uuid) {
+        if (uuid == null) return 0;
+        Integer ticks = DOMAIN_CAST_COOLDOWN_MAP.get(uuid);
+        return ticks == null ? 0 : Math.max(1, (ticks + 19) / 20);
+    }
+
+    public static void applyDomainCastCooldown(UUID uuid, int ticks) {
+        if (uuid == null || ticks <= 0) return;
+        DOMAIN_CAST_COOLDOWN_MAP.put(uuid, ticks);
+    }
+
+    public static void clearDomainCastCooldown(UUID uuid) {
+        if (uuid == null) return;
+        DOMAIN_CAST_COOLDOWN_MAP.remove(uuid);
     }
 
     // --- PENDING CAST CLASS ---
@@ -567,10 +596,24 @@ public class DomainClashManager {
             return false;
         }
 
-        // 3. Check if already clashing
-        if (isEntityClashing(casterUuid)) {
+        // 2b. Domain cast cooldown check
+        if (hasDomainCastCooldown(casterUuid)) {
+            int remainingSec = getDomainCastCooldownSeconds(casterUuid);
+            if (caster instanceof PlayerEntity player) {
+                player.sendMessage(Text.literal("\u00a7cDomain Expansion is on cooldown! (" + remainingSec + "s remaining)\u00a7r"), true);
+                world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                        SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 1.0f, 0.8f);
+            }
             return false;
         }
+
+        // 3. Check if already clashing or already casting a pending domain
+        if (isEntityClashing(casterUuid) || isEntityCastingPendingDomain(casterUuid)) {
+            return false;
+        }
+
+        // Apply 10-second domain casting cooldown immediately when casting starts
+        applyDomainCastCooldown(casterUuid, DOMAIN_CAST_COOLDOWN_TICKS);
 
         Vec3d newCenter = caster.getPos().add(0, 2, 0);
 
@@ -730,6 +773,16 @@ public class DomainClashManager {
         return false;
     }
 
+    public static boolean isEntityCastingPendingDomain(UUID uuid) {
+        if (uuid == null) return false;
+        for (PendingDomainCast pending : PENDING_CASTS) {
+            if (pending.casterUuid.equals(uuid) && !pending.inClash) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isEntityCastingDomainNear(LivingEntity entity, double maxDist) {
         if (entity == null) return false;
         Vec3d pos = entity.getPos();
@@ -802,6 +855,17 @@ public class DomainClashManager {
     public static void serverTick(MinecraftServer server) {
         // 1. Tick burnout map
         for (Iterator<Map.Entry<UUID, Integer>> it = BURNOUT_MAP.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<UUID, Integer> entry = it.next();
+            int remaining = entry.getValue() - 1;
+            if (remaining <= 0) {
+                it.remove();
+            } else {
+                entry.setValue(remaining);
+            }
+        }
+
+        // 1b. Tick domain cast cooldown map
+        for (Iterator<Map.Entry<UUID, Integer>> it = DOMAIN_CAST_COOLDOWN_MAP.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Integer> entry = it.next();
             int remaining = entry.getValue() - 1;
             if (remaining <= 0) {

@@ -99,7 +99,10 @@ public class SpellCastHelper {
         }
 
         if (!(caster instanceof PlayerEntity player)) {
-            if (spell instanceof DomainExpansion && DomainClashManager.hasBurnout(caster.getUuid())) {
+            if (spell instanceof DomainExpansion && (DomainClashManager.hasBurnout(caster.getUuid())
+                    || DomainClashManager.hasDomainCastCooldown(caster.getUuid())
+                    || DomainClashManager.isEntityClashing(caster.getUuid())
+                    || DomainClashManager.isEntityCastingPendingDomain(caster.getUuid()))) {
                 return false;
             }
             return true;
@@ -113,7 +116,8 @@ public class SpellCastHelper {
             }
         }
 
-        if (spell instanceof DomainExpansion) {
+        var spellComponent = ModEntityComponents.SPELL_DATA.get(player);
+        if (spell instanceof DomainExpansion && !spellComponent.hasAltCastWindow(spell)) {
             int brainDamage = ModEntityComponents.TRANSFORMATION_DATA.get(player).getBrainDamage();
             if (brainDamage >= 5) {
                 player.sendMessage(Text.literal("\u00a74Severe Brain Damage (5/5)! You cannot expand your Domain until it recovers.\u00a7r"), true);
@@ -124,11 +128,18 @@ public class SpellCastHelper {
                 player.sendMessage(Text.literal("\u00a7cCannot expand domain! Technique Burnout (" + sec + "s remaining)\u00a7r"), true);
                 return false;
             }
-        }
-
-        var spellComponent = ModEntityComponents.SPELL_DATA.get(player);
-        if (spell instanceof DomainExpansion && BarrierManager.hasActiveDomain(player.getUuid()) && !spellComponent.hasAltCastWindow(spell)) {
-            return false;
+            if (DomainClashManager.hasDomainCastCooldown(player.getUuid())) {
+                int sec = DomainClashManager.getDomainCastCooldownSeconds(player.getUuid());
+                player.sendMessage(Text.literal("\u00a7cDomain Expansion is on cooldown! (" + sec + "s remaining)\u00a7r"), true);
+                return false;
+            }
+            if (DomainClashManager.isEntityClashing(player.getUuid())
+                    || DomainClashManager.isEntityCastingPendingDomain(player.getUuid())) {
+                return false;
+            }
+            if (BarrierManager.hasActiveDomain(player.getUuid())) {
+                return false;
+            }
         }
 
         if (spell == ModSpells.SHRINE) {

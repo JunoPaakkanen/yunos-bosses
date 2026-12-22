@@ -123,6 +123,21 @@ public class DomainExpansionShrine extends DomainExpansion {
             return;
         }
 
+        if (!world.isClient && DomainClashManager.hasDomainCastCooldown(caster.getUuid())) {
+            int remainingSec = DomainClashManager.getDomainCastCooldownSeconds(caster.getUuid());
+            if (caster instanceof PlayerEntity player) {
+                player.sendMessage(Text.literal("\u00a7cDomain Expansion is on cooldown! (" + remainingSec + "s remaining)\u00a7r"), true);
+                world.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
+                        SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 1.0f, 0.8f);
+            }
+            return;
+        }
+
+        if (!world.isClient && (DomainClashManager.isEntityClashing(caster.getUuid())
+                || DomainClashManager.isEntityCastingPendingDomain(caster.getUuid()))) {
+            return;
+        }
+
         final boolean isOpenBarrier;
         if (caster instanceof PlayerEntity player) {
             SpellComponent component = ModEntityComponents.SPELL_DATA.get(player);
