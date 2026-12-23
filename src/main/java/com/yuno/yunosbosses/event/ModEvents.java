@@ -4,16 +4,24 @@ import com.yuno.yunosbosses.YunosBosses;
 import com.yuno.yunosbosses.domain.clash.DomainClashManager;
 import com.yuno.yunosbosses.effect.ModEffects;
 import com.yuno.yunosbosses.entity.YunosBossEntity;
+import com.yuno.yunosbosses.sound.BlackFlashSoundManager;
+import com.yuno.yunosbosses.spell.implementation.offensive.CuttingMagicReelseiden;
 import com.yuno.yunosbosses.unlock.UnlockManager;
 import com.yuno.yunosbosses.util.BarrierManager;
+import com.yuno.yunosbosses.util.BlackFlash;
+import com.yuno.yunosbosses.util.BossContributionTracker;
+import com.yuno.yunosbosses.util.BossTotemTracker;
 import com.yuno.yunosbosses.util.SimpleDomainManager;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -36,6 +44,23 @@ public class ModEvents {
             }
         });
 
+        // Clean up per-entity static trackers when an entity is permanently removed (killed, discarded, despawned)
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, world) -> {
+            Entity.RemovalReason reason = entity.getRemovalReason();
+            if (reason == null || !reason.shouldDestroy()) return;
+
+            UUID uuid = entity.getUuid();
+            if (entity instanceof YunosBossEntity) {
+                BossContributionTracker.clearBoss(uuid);
+                BossTotemTracker.clearBoss(uuid);
+            }
+            if (entity instanceof LivingEntity) {
+                BlackFlash.clearEntity(uuid);
+                BlackFlashSoundManager.clearEntity(uuid);
+                CuttingMagicReelseiden.clearCaster(uuid);
+            }
+        });
+
         // Clean up active domains, domain clashes, pending casts, and simple domains when a player disconnects
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ServerPlayerEntity player = handler.getPlayer();
@@ -47,6 +72,9 @@ public class ModEvents {
             DomainClashManager.handleEntityLeaveOrChangeWorld(uuid);
             SimpleDomainManager.removeForCaster(uuid, server);
             UnlockManager.clearPlayer(uuid);
+            BlackFlash.clearEntity(uuid);
+            BlackFlashSoundManager.clearEntity(uuid);
+            CuttingMagicReelseiden.clearCaster(uuid);
         });
 
         // Clean up active domains, domain clashes, pending casts, and simple domains when a player switches dimensions

@@ -19,6 +19,16 @@ public class BlackFlashSoundManager {
 
     private static final Map<UUID, SoundProfile> PROFILE_CACHE = new ConcurrentHashMap<>();
 
+    public static void clearEntity(UUID uuid) {
+        if (uuid != null) {
+            PROFILE_CACHE.remove(uuid);
+        }
+    }
+
+    public static void clearState() {
+        PROFILE_CACHE.clear();
+    }
+
     private static final SoundProfile DEFAULT_PROFILE = new SoundProfile(
             new UUID(0L, 0L),
             List.of(ModSounds.BLACK_FLASH_1, ModSounds.BLACK_FLASH_2, ModSounds.BLACK_FLASH_3),

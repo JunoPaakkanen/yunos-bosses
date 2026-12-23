@@ -29,6 +29,12 @@ public class BlackFlash {
     private static final UUID NIL_UUID = new UUID(0L, 0L);
     private static final Map<UUID, Long> LAST_BLACK_FLASH_TICK = new ConcurrentHashMap<>();
 
+    public static void clearEntity(UUID uuid) {
+        if (uuid != null) {
+            LAST_BLACK_FLASH_TICK.remove(uuid);
+        }
+    }
+
     public static void clearState() {
         LAST_BLACK_FLASH_TICK.clear();
     }

@@ -13,9 +13,9 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tracks player damage dealt to bosses to reward all significant contributors (>= 35% damage)
@@ -26,12 +26,12 @@ public class BossContributionTracker {
     /**
      * Map from Boss Entity UUID -> Map of Player UUID -> Damage Dealt
      */
-    private static final Map<UUID, Map<UUID, Float>> BOSS_DAMAGE_MAP = new HashMap<>();
+    private static final Map<UUID, Map<UUID, Float>> BOSS_DAMAGE_MAP = new ConcurrentHashMap<>();
 
     /**
      * Total damage accumulated on this boss
      */
-    private static final Map<UUID, Float> BOSS_TOTAL_DAMAGE = new HashMap<>();
+    private static final Map<UUID, Float> BOSS_TOTAL_DAMAGE = new ConcurrentHashMap<>();
 
     public static final float MINIMUM_CONTRIBUTION_RATIO = 0.35F; // 35% damage contribution
     public static final float CAP_INCREASE_ON_BOSS_DEFEAT = 50.0F;
@@ -49,7 +49,7 @@ public class BossContributionTracker {
             UUID bossUuid = victim.getUuid();
             UUID playerUuid = player.getUuid();
 
-            BOSS_DAMAGE_MAP.computeIfAbsent(bossUuid, k -> new HashMap<>())
+            BOSS_DAMAGE_MAP.computeIfAbsent(bossUuid, k -> new ConcurrentHashMap<>())
                     .merge(playerUuid, amount, Float::sum);
             BOSS_TOTAL_DAMAGE.merge(bossUuid, amount, Float::sum);
         }
@@ -91,6 +91,18 @@ public class BossContributionTracker {
         }
     }
 
+    public static void clearBoss(UUID bossUuid) {
+        if (bossUuid != null) {
+            BOSS_DAMAGE_MAP.remove(bossUuid);
+            BOSS_TOTAL_DAMAGE.remove(bossUuid);
+        }
+    }
+
+    public static void clearAll() {
+        BOSS_DAMAGE_MAP.clear();
+        BOSS_TOTAL_DAMAGE.clear();
+    }
+
     private static void rewardBossDefeat(ServerPlayerEntity player, String bossId, float contribution) {
         ManaComponent manaComponent = ModEntityComponents.MANA.get(player);
 
@@ -103,7 +115,7 @@ public class BossContributionTracker {
 
             // Announce breakthrough to player
             player.sendMessage(
-                    Text.literal("★ ")
+                    Text.literal("\u2605 ")
                             .formatted(Formatting.GOLD, Formatting.BOLD)
                             .append(Text.literal("LIMIT BREAK! ").formatted(Formatting.YELLOW, Formatting.BOLD))
                             .append(Text.literal("By conquering ").formatted(Formatting.WHITE))
@@ -149,7 +161,7 @@ public class BossContributionTracker {
 
     private static String formatBossName(String bossId) {
         return switch (bossId) {
-            case "ubel" -> "Übel";
+            case "ubel" -> "\u00dcbel";
             case "methode" -> "Methode";
             case "naoya" -> "Naoya Zen'in";
             case "fern" -> "Fern";

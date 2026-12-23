@@ -54,6 +54,16 @@ public class CuttingMagicReelseiden extends Spell {
 
     private static final Map<UUID, ComboTracker> COMBOS = new ConcurrentHashMap<>();
 
+    public static void clearCaster(UUID casterUuid) {
+        if (casterUuid != null) {
+            COMBOS.remove(casterUuid);
+        }
+    }
+
+    public static void clearState() {
+        COMBOS.clear();
+    }
+
     @Override
     public void cast(World world, LivingEntity caster, ItemStack staff) {
         if (world.isClient) return;
@@ -232,9 +242,9 @@ public class CuttingMagicReelseiden extends Spell {
 
     @Override
     public void appendVariantTooltips(PlayerEntity player, List<Text> tooltip) {
-        tooltip.add(Text.literal("• Combo Cast: ").formatted(Formatting.GOLD)
+        tooltip.add(Text.literal("\u2022 Combo Cast: ").formatted(Formatting.GOLD)
                 .append(Text.literal("Chain 3 casts rapidly for a Cross-Cleave finisher").formatted(Formatting.GRAY)));
-        tooltip.add(Text.literal("• Sneak Cast: ").formatted(Formatting.GOLD)
+        tooltip.add(Text.literal("\u2022 Sneak Cast: ").formatted(Formatting.GOLD)
                 .append(Text.literal("Tactical Dust Screen").formatted(Formatting.GRAY)));
     }
 }

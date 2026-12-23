@@ -11,12 +11,15 @@ import com.yuno.yunosbosses.item.ModItemGroups;
 import com.yuno.yunosbosses.item.ModItems;
 import com.yuno.yunosbosses.network.*;
 import com.yuno.yunosbosses.particle.ModParticles;
+import com.yuno.yunosbosses.sound.BlackFlashSoundManager;
 import com.yuno.yunosbosses.sound.ModSounds;
 import com.yuno.yunosbosses.spell.ModSpells;
 import com.yuno.yunosbosses.spell.implementation.misc.ProjectionSorcery;
+import com.yuno.yunosbosses.spell.implementation.offensive.CuttingMagicReelseiden;
 import com.yuno.yunosbosses.unlock.UnlockManager;
 import com.yuno.yunosbosses.util.BarrierManager;
 import com.yuno.yunosbosses.util.BlackFlash;
+import com.yuno.yunosbosses.util.BossContributionTracker;
 import com.yuno.yunosbosses.util.BossTotemTracker;
 import com.yuno.yunosbosses.util.DelayedServerEffects;
 import com.yuno.yunosbosses.util.SimpleDomainManager;
@@ -101,9 +104,12 @@ public class YunosBosses implements ModInitializer {
 			SimpleDomainManager.clearServer();
 			DelayedServerEffects.clear();
 			BlackFlash.clearState();
+			BlackFlashSoundManager.clearState();
 			ProjectionSorcery.clearState();
+			CuttingMagicReelseiden.clearState();
 			UnlockManager.clearState();
 			BossTotemTracker.clearAll();
+			BossContributionTracker.clearAll();
 		});
 
 		// Stop block breaking when transformed
