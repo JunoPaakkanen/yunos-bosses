@@ -1,7 +1,6 @@
 package com.yuno.yunosbosses.item;
 
 import com.yuno.yunosbosses.YunosBosses;
-import com.yuno.yunosbosses.block.ModBlocks;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.item.ItemGroup;
 import net.minecraft.item.ItemStack;
@@ -31,9 +30,6 @@ public class ModItemGroups {
                         entries.add(ModItems.NAOYA_SPAWN_EGG);
                         entries.add(ModItems.FERN_SPAWN_EGG);
                         entries.add(ModItems.USELESS_CHICKEN_SPAWN_EGG);
-                        // Add all blocks to the group
-                        entries.add(ModBlocks.DOMAIN_FLOOR.asItem());
-                        entries.add(ModBlocks.DOMAIN_FLOOR_VOID.asItem());
                     }).build());
 
     public static void registerItemGroups() {

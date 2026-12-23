@@ -1,6 +1,5 @@
 package com.yuno.yunosbosses.network;
 
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;
@@ -21,9 +20,5 @@ public record DomainClashInputPayload(UUID clashId) implements CustomPayload {
     @Override
     public Id<? extends CustomPayload> getId() {
         return ID;
-    }
-
-    public static void register() {
-        PayloadTypeRegistry.playC2S().register(ID, CODEC);
     }
 }
