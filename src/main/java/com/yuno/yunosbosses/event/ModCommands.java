@@ -24,15 +24,22 @@ public class ModCommands {
     private static final SuggestionProvider<ServerCommandSource> SUGGEST_VOWS = (context, builder) ->
             CommandSource.suggestMatching(ModBindingVows.getNames(), builder);
 
+    private static final SuggestionProvider<ServerCommandSource> SUGGEST_SPELLS = (context, builder) ->
+            CommandSource.suggestMatching(ModSpells.getSpellNames(), builder);
+
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
 
             dispatcher.register(CommandManager.literal("learnspell")
                     .requires(source -> source.hasPermissionLevel(2))
-                    .then(CommandManager.argument("spell", StringArgumentType.string())
+                    .then(CommandManager.argument("spell", StringArgumentType.word())
+                            .suggests(SUGGEST_SPELLS)
                             .executes(context -> {
                                 ServerPlayerEntity player = context.getSource().getPlayer();
-                                if (player == null) return 0;
+                                if (player == null) {
+                                    context.getSource().sendError(Text.literal("This command can only be run by a player."));
+                                    return 0;
+                                }
 
                                 String spellName = StringArgumentType.getString(context, "spell");
 
@@ -47,16 +54,26 @@ public class ModCommands {
                                     component.setActiveSpell(spell);
                                     ModEntityComponents.SPELL_DATA.sync(player);
 
-                                    player.sendMessage(Text.literal("Learned " + spellName), false);
+                                    player.sendMessage(
+                                            Text.literal("§aLearned ")
+                                                    .append(spell.getName().copy().styled(s -> s.withColor(0x55FF55)))
+                                                    .append(Text.literal(" §7(" + spell.getId().getPath() + ")")),
+                                            false
+                                    );
                                     return 1; // Success
                                 }
+
+                                context.getSource().sendError(Text.literal("Unknown spell: " + spellName + ". Use tab-completion to see available spells."));
                                 return 0; // Fail
                             })));
 
             dispatcher.register(CommandManager.literal("listspells")
                     .executes(context -> {
                         ServerPlayerEntity player = context.getSource().getPlayer();
-                        if (player == null) return 0;
+                        if (player == null) {
+                            context.getSource().sendError(Text.literal("This command can only be run by a player."));
+                            return 0;
+                        }
 
                         var component = ModEntityComponents.SPELL_DATA.get(player);
                         var spells = component.getKnownSpells();
@@ -65,7 +82,12 @@ public class ModCommands {
                         } else {
                             player.sendMessage(Text.literal("§aKnown Spells:"), false);
                             for (Spell spell : spells) {
-                                player.sendMessage(Text.literal("- " + spell.getId().toString()), false);
+                                player.sendMessage(
+                                        Text.literal("§f- ")
+                                                .append(spell.getName().copy())
+                                                .append(Text.literal(" §7(" + spell.getId().getPath() + ")")),
+                                        false
+                                );
                             }
                         }
                         return 1;
@@ -78,7 +100,10 @@ public class ModCommands {
                             .then(CommandManager.argument("amount", FloatArgumentType.floatArg(0.0F))
                                     .executes(context -> {
                                         ServerPlayerEntity player = context.getSource().getPlayer();
-                                        if (player == null) return 0;
+                                        if (player == null) {
+                                            context.getSource().sendError(Text.literal("This command can only be run by a player."));
+                                            return 0;
+                                        }
 
                                         float amount = FloatArgumentType.getFloat(context, "amount");
                                         var manaComponent = ModEntityComponents.MANA.get(player);
@@ -92,7 +117,10 @@ public class ModCommands {
                             .then(CommandManager.argument("amount", FloatArgumentType.floatArg())
                                     .executes(context -> {
                                         ServerPlayerEntity player = context.getSource().getPlayer();
-                                        if (player == null) return 0;
+                                        if (player == null) {
+                                            context.getSource().sendError(Text.literal("This command can only be run by a player."));
+                                            return 0;
+                                        }
 
                                         float amount = FloatArgumentType.getFloat(context, "amount");
                                         var manaComponent = ModEntityComponents.MANA.get(player);

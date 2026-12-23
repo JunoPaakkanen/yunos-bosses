@@ -18,7 +18,10 @@ import com.yuno.yunosbosses.spell.implementation.offensive.KillingMagicBarrage;
 import com.yuno.yunosbosses.spell.implementation.summon.SummonUselessChicken;
 import com.yuno.yunosbosses.spell.implementation.summon.SummonVexSpell;
 import net.minecraft.util.Identifier;
+
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 public class ModSpells {
@@ -61,8 +64,19 @@ public class ModSpells {
         YunosBosses.LOGGER.info("Registering Mod Spells for " + YunosBosses.MOD_ID);
     }
 
+    public static Collection<String> getSpellNames() {
+        return SPELLS.keySet().stream()
+                .map(Identifier::getPath)
+                .sorted()
+                .toList();
+    }
+
     public static Spell getSpellByName(String name) {
-        Identifier id = Identifier.of("yunosbosses", name);
-        return SPELLS.get(id);
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        String normalized = name.trim().toLowerCase(Locale.ROOT);
+        Identifier id = Identifier.tryParse(normalized.contains(":") ? normalized : YunosBosses.MOD_ID + ":" + normalized);
+        return id != null ? SPELLS.get(id) : null;
     }
 }
