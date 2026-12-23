@@ -53,7 +53,7 @@ public class MiniBossHelper {
     }
 
     /**
-     * Evaluates a newly spawned mob once and promotes it to a Mini-Boss with a 1% chance.
+     * Evaluates a newly spawned mob once and promotes it to a Mini-Boss with a 3% chance.
      */
     public static void tryEvaluateMiniBossSpawn(MobEntity mob, ServerWorld world) {
         if (!(mob instanceof YunosMiniBossEntity miniBoss)) return;
@@ -90,8 +90,6 @@ public class MiniBossHelper {
             mob.setCustomName(prefix.copy().append(coloredName));
             mob.setCustomNameVisible(false); // Shows when looking at or close to the mob
         }
-
-        mob.setPersistent();
     }
 
     /**
