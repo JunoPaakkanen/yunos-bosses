@@ -13,6 +13,7 @@ import com.yuno.yunosbosses.world.DomainFloorPersistentState;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -25,10 +26,17 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public abstract class DomainExpansion extends Spell {
+
+    private static final int DOMAIN_REPLACE_FLAGS = Block.NOTIFY_LISTENERS | Block.FORCE_STATE | Block.SKIP_DROPS;
+    private static final int DOMAIN_RESTORE_FLAGS = Block.NOTIFY_LISTENERS | Block.FORCE_STATE;
 
     public DomainExpansion(Identifier id, Identifier castAnimation, SpellRarity rarity) {
         super(id, true, rarity);
@@ -129,7 +137,7 @@ public abstract class DomainExpansion extends Spell {
             // Get dynamic lifetime
             int lifetime = getLifetimeTicks(chargeLevel);
 
-            // Create the floor and persist its bounds for crash recovery
+            // Create the floor and persist its bounds + replaced blocks for restoration & crash recovery
             UUID floorRecordId = createDomainFloor(world, caster, radius);
 
             // Domain creation hook
@@ -169,44 +177,52 @@ public abstract class DomainExpansion extends Spell {
         // Implement this method to perform any global tick logic, for entity-specific logic use onDomainEffect() instead
     }
 
+    /**
+     * Returns {@code true} if the block at {@code pos} must never be overwritten by domain floor
+     * placement or interior clearing (unbreakable blocks, block entities such as chests/furnaces/spawners,
+     * and existing active domain floor blocks).
+     */
+    private static boolean isProtectedFromDomainReplace(World world, BlockPos pos, BlockState state) {
+        if (state.getHardness(world, pos) < 0.0f) {
+            return true;
+        }
+        if (state.hasBlockEntity()) {
+            return true;
+        }
+        return state.isOf(ModBlocks.DOMAIN_FLOOR) || state.isOf(ModBlocks.DOMAIN_FLOOR_VOID);
+    }
+
     public UUID createDomainFloor(World world, LivingEntity caster, double radius) {
         // Establish the Center and the fixed Floor Height
         BlockPos centerPos = caster.getBlockPos();
         int floorY = centerPos.getY() - 1;
 
-        // Persist the domain floor bounds BEFORE placing blocks so even a hard crash mid-placement is recovered on next boot
-        UUID floorRecordId = null;
-        if (world instanceof ServerWorld serverWorld) {
-            floorRecordId = DomainFloorPersistentState.recordFloor(
-                    serverWorld,
-                    centerPos.getX(),
-                    floorY,
-                    centerPos.getZ(),
-                    radius
-            );
-        }
-
         double blockRadiusSq = (radius + 0.5) * (radius + 0.5);
         int loopRadius = (int) Math.ceil(radius + 1);
 
-        // BlockState definitions
-        var floorState = getDomainFloorBlock().getDefaultState();
-        var airState = Blocks.AIR.getDefaultState();
+        BlockState floorState = getDomainFloorBlock().getDefaultState();
+        BlockState airState = Blocks.AIR.getDefaultState();
 
-        // --- OPTIONAL: INSTANT INTERIOR BLOCK CLEARING (Eliminates visual clutter) ---
-        // ONLY clear blocks strictly ABOVE the floor (y >= floorY + 1). Never touch or destroy blocks below the floor.
+        // Collect all non-air blocks that will be replaced BEFORE mutating the world,
+        // so both normal teardown and hard-crash recovery restore the original terrain.
+        Map<Long, BlockState> savedBlocks = new HashMap<>();
+        List<BlockPos> blocksToClear = new ArrayList<>();
+        List<BlockPos> floorPositionsToPlace = new ArrayList<>();
+        BlockPos.Mutable mutablePos = new BlockPos.Mutable();
+
+        // --- SCAN 1: OPTIONAL INSTANT INTERIOR BLOCK CLEARING (e.g., Time Cell Moon Palace) ---
+        // Scan top-down so clearing removes upper blocks before supporting blocks beneath them.
         if (shouldClearBlocksInside()) {
             Vec3d barrierCenter = caster.getPos().add(0, 2, 0);
             double sphereRadiusSq = (radius + 0.5) * (radius + 0.5);
             int minX = (int) Math.floor(barrierCenter.x - radius - 1.0);
             int maxX = (int) Math.ceil(barrierCenter.x + radius + 1.0);
-            int minY = floorY + 1; // Never destroy blocks below the floor
-            int maxY = (int) Math.ceil(barrierCenter.y + radius + 1.0);
+            int minY = Math.max(floorY + 1, world.getBottomY()); // Never destroy blocks below the floor or world bottom
+            int maxY = Math.min((int) Math.ceil(barrierCenter.y + radius + 1.0), world.getTopYInclusive());
             int minZ = (int) Math.floor(barrierCenter.z - radius - 1.0);
             int maxZ = (int) Math.ceil(barrierCenter.z + radius + 1.0);
 
-            BlockPos.Mutable mutablePos = new BlockPos.Mutable();
-            for (int y = minY; y <= maxY; y++) {
+            for (int y = maxY; y >= minY; y--) {
                 for (int x = minX; x <= maxX; x++) {
                     for (int z = minZ; z <= maxZ; z++) {
                         double dx = (x + 0.5) - barrierCenter.x;
@@ -214,9 +230,10 @@ public abstract class DomainExpansion extends Spell {
                         double dz = (z + 0.5) - barrierCenter.z;
                         if ((dx * dx) + (dy * dy) + (dz * dz) <= sphereRadiusSq) {
                             mutablePos.set(x, y, z);
-                            var state = world.getBlockState(mutablePos);
-                            if (!state.isAir() && state.getHardness(world, mutablePos) >= 0.0f) {
-                                world.setBlockState(mutablePos, airState, Block.NOTIFY_LISTENERS);
+                            BlockState state = world.getBlockState(mutablePos);
+                            if (!state.isAir() && !isProtectedFromDomainReplace(world, mutablePos, state)) {
+                                savedBlocks.put(mutablePos.asLong(), state);
+                                blocksToClear.add(mutablePos.toImmutable());
                             }
                         }
                     }
@@ -224,52 +241,105 @@ public abstract class DomainExpansion extends Spell {
             }
         }
 
-        // --- PASS 1: FLOOR BLOCK PLACEMENT ---
-        for (int x = -loopRadius; x <= loopRadius; x++) {
-            for (int z = -loopRadius; z <= loopRadius; z++) {
-                double distanceSq = (x * x) + (z * z);
+        // --- SCAN 2: FLOOR BLOCK PLACEMENT ---
+        if (!world.isOutOfHeightLimit(floorY)) {
+            for (int x = -loopRadius; x <= loopRadius; x++) {
+                for (int z = -loopRadius; z <= loopRadius; z++) {
+                    double distanceSq = (x * x) + (z * z);
 
-                if (distanceSq <= blockRadiusSq) {
-                    int targetX = centerPos.getX() + x;
-                    int targetZ = centerPos.getZ() + z;
-                    BlockPos floorPos = new BlockPos(targetX, floorY, targetZ);
+                    if (distanceSq <= blockRadiusSq) {
+                        int targetX = centerPos.getX() + x;
+                        int targetZ = centerPos.getZ() + z;
+                        mutablePos.set(targetX, floorY, targetZ);
 
-                    // Never overwrite unbreakable blocks (Bedrock, End Portal Frames, Command Blocks, etc.)
-                    if (world.getBlockState(floorPos).getHardness(world, floorPos) >= 0.0f) {
-                        world.setBlockState(floorPos, floorState, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
+                        BlockState state = world.getBlockState(mutablePos);
+                        if (!isProtectedFromDomainReplace(world, mutablePos, state)) {
+                            if (!state.isAir()) {
+                                savedBlocks.put(mutablePos.asLong(), state);
+                            }
+                            floorPositionsToPlace.add(mutablePos.toImmutable());
+                        }
                     }
                 }
             }
         }
 
-        // --- PASS 2: ENTITY HANDLING ---
-        // Expand the box slightly to catch entities transitioning near the border
+        // --- SCAN 3: ENTITY SAFETY BUBBLES ---
         Box domainBounds = new Box(centerPos).expand(radius + 1.0).withMaxY(floorY + 5.0);
-        List<Entity> entitiesInDomain = world.getOtherEntities(null, domainBounds);
+        List<Entity> candidateEntities = world.getOtherEntities(null, domainBounds);
+        List<Entity> entitiesToTeleport = new ArrayList<>();
 
-        for (Entity entity : entitiesInDomain) {
+        for (Entity entity : candidateEntities) {
             double dx = entity.getX() - centerPos.getX();
             double dz = entity.getZ() - centerPos.getZ();
 
-            // Check if the entity is genuinely inside the smooth horizontal sphere
             if ((dx * dx) + (dz * dz) <= (radius * radius)) {
+                entitiesToTeleport.add(entity);
                 double targetSpawnY = floorY + 1.0;
 
-                // Clear a tiny 2-block safety bubble for the entity, without breaking unbreakable blocks
                 BlockPos entityPos = BlockPos.ofFloored(entity.getX(), targetSpawnY, entity.getZ());
                 BlockPos headPos = entityPos.up();
-                if (world.getBlockState(entityPos).getHardness(world, entityPos) >= 0.0f) {
-                    world.setBlockState(entityPos, airState, Block.NOTIFY_LISTENERS);
-                }
-                if (world.getBlockState(headPos).getHardness(world, headPos) >= 0.0f) {
-                    world.setBlockState(headPos, airState, Block.NOTIFY_LISTENERS);
+
+                if (!world.isOutOfHeightLimit(headPos)) {
+                    BlockState headState = world.getBlockState(headPos);
+                    if (!headState.isAir() && !isProtectedFromDomainReplace(world, headPos, headState)) {
+                        if (savedBlocks.putIfAbsent(headPos.asLong(), headState) == null) {
+                            blocksToClear.add(headPos);
+                        }
+                    }
                 }
 
+                if (!world.isOutOfHeightLimit(entityPos)) {
+                    BlockState feetState = world.getBlockState(entityPos);
+                    if (!feetState.isAir() && !isProtectedFromDomainReplace(world, entityPos, feetState)) {
+                        if (savedBlocks.putIfAbsent(entityPos.asLong(), feetState) == null) {
+                            blocksToClear.add(entityPos);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Persist bounds and replaced block snapshot BEFORE modifying the world
+        UUID floorRecordId = null;
+        if (world instanceof ServerWorld serverWorld) {
+            floorRecordId = DomainFloorPersistentState.recordFloor(
+                    serverWorld,
+                    centerPos.getX(),
+                    floorY,
+                    centerPos.getZ(),
+                    radius,
+                    savedBlocks
+            );
+        }
+
+        // --- APPLY PASS 1: CLEAR INTERIOR & SAFETY BUBBLES ---
+        for (BlockPos clearPos : blocksToClear) {
+            world.setBlockState(clearPos, airState, DOMAIN_REPLACE_FLAGS);
+        }
+
+        // --- APPLY PASS 2: PLACE FLOOR DISK ---
+        for (BlockPos floorPos : floorPositionsToPlace) {
+            world.setBlockState(floorPos, floorState, DOMAIN_REPLACE_FLAGS);
+        }
+
+        // --- APPLY PASS 3: TELEPORT ENTITIES ONTO FLOOR ---
+        if (world instanceof ServerWorld serverWorld) {
+            double targetSpawnY = floorY + 1.0;
+            for (Entity entity : entitiesToTeleport) {
                 entity.setVelocity(entity.getVelocity().x, 0, entity.getVelocity().z);
                 entity.velocityModified = true;
 
-                AntiTeleportEffect.runWithBypass(() -> entity.teleport((ServerWorld) world, entity.getX(), targetSpawnY, entity.getZ(),
-                        java.util.Collections.emptySet(), entity.getYaw(), entity.getPitch(), false));
+                AntiTeleportEffect.runWithBypass(() -> entity.teleport(
+                        serverWorld,
+                        entity.getX(),
+                        targetSpawnY,
+                        entity.getZ(),
+                        Collections.emptySet(),
+                        entity.getYaw(),
+                        entity.getPitch(),
+                        false
+                ));
             }
         }
 
@@ -309,9 +379,224 @@ public abstract class DomainExpansion extends Spell {
                 clearRadius = removed.radius();
             }
             barrier.setFloorRecordId(null);
+
+            List<DomainFloorPersistentState.DomainFloorRecord> remainingActive =
+                    DomainFloorPersistentState.getActiveRecords(serverWorld);
+            restoreAndClearDomainBlocks(
+                    serverWorld,
+                    removed,
+                    clearX,
+                    clearFloorY,
+                    clearZ,
+                    clearRadius,
+                    remainingActive,
+                    flushAsync
+            );
+            return;
         }
 
         clearDomainFloorDisk(world, clearX, clearFloorY, clearZ, clearRadius);
+    }
+
+    /**
+     * Restores all saved non-air blocks from {@code record} (bottom-up) and clears any remaining
+     * originally-air {@link ModBlocks#DOMAIN_FLOOR} / {@link ModBlocks#DOMAIN_FLOOR_VOID} blocks
+     * on the horizontal floor disk.
+     *
+     * <p>If any position is still covered by another active domain's floor disk, that position is
+     * left intact and its saved original block is handed off to the overlapping active record.
+     *
+     * @return total number of blocks restored or cleared
+     */
+    public static int restoreAndClearDomainBlocks(
+            ServerWorld world,
+            DomainFloorPersistentState.DomainFloorRecord record,
+            int centerX,
+            int floorY,
+            int centerZ,
+            double radius,
+            List<DomainFloorPersistentState.DomainFloorRecord> otherActiveRecords,
+            boolean flushAsync
+    ) {
+        int modifiedCount = 0;
+        boolean restoredAboveFloor = false;
+        int maxRestoredY = floorY;
+        Map<UUID, Map<Long, BlockState>> handoffs = null;
+        BlockPos.Mutable mutablePos = new BlockPos.Mutable();
+
+        // Phase 1: Restore saved non-air blocks (already ordered bottom-up by Y in DomainFloorRecord)
+        if (record != null) {
+            int savedCount = record.savedBlockCount();
+            long[] positions = record.positions();
+
+            for (int i = 0; i < savedCount; i++) {
+                BlockState originalState = record.savedStateAt(i);
+                if (originalState == null) {
+                    continue;
+                }
+
+                long packed = positions[i];
+                int bx = BlockPos.unpackLongX(packed);
+                int by = BlockPos.unpackLongY(packed);
+                int bz = BlockPos.unpackLongZ(packed);
+
+                DomainFloorPersistentState.DomainFloorRecord overlapping =
+                        findOverlappingFloorRecord(otherActiveRecords, bx, by, bz);
+                if (overlapping != null) {
+                    if (handoffs == null) {
+                        handoffs = new HashMap<>();
+                    }
+                    handoffs.computeIfAbsent(overlapping.id(), k -> new HashMap<>())
+                            .putIfAbsent(packed, originalState);
+                    continue;
+                }
+
+                mutablePos.set(bx, by, bz);
+                if (world.isOutOfHeightLimit(mutablePos)) {
+                    continue;
+                }
+                BlockState currentState = world.getBlockState(mutablePos);
+
+                if (by == floorY) {
+                    if (currentState.isOf(ModBlocks.DOMAIN_FLOOR)
+                            || currentState.isOf(ModBlocks.DOMAIN_FLOOR_VOID)
+                            || currentState.isAir()) {
+                        world.setBlockState(mutablePos, originalState, DOMAIN_RESTORE_FLAGS);
+                        modifiedCount++;
+                    }
+                } else {
+                    // Never overwrite block entities or unbreakable blocks (including other active domain floors)
+                    if (!currentState.hasBlockEntity() && currentState.getHardness(world, mutablePos) >= 0.0f) {
+                        world.setBlockState(mutablePos, originalState, DOMAIN_RESTORE_FLAGS);
+                        modifiedCount++;
+                        restoredAboveFloor = true;
+                        if (by > maxRestoredY) {
+                            maxRestoredY = by;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Persist any handed-off original blocks into overlapping still-active domain records
+        if (handoffs != null) {
+            for (Map.Entry<UUID, Map<Long, BlockState>> entry : handoffs.entrySet()) {
+                DomainFloorPersistentState.mergeHandoffBlocks(world, entry.getKey(), entry.getValue(), flushAsync);
+            }
+        }
+
+        // Phase 2: Clear remaining domain floor blocks that were originally air (and not owned by another active domain)
+        if (!world.isOutOfHeightLimit(floorY)) {
+            double blockRadiusSq = (radius + 0.5) * (radius + 0.5);
+            int loopRadius = (int) Math.ceil(radius + 1);
+            BlockState airState = Blocks.AIR.getDefaultState();
+
+            for (int x = -loopRadius; x <= loopRadius; x++) {
+                for (int z = -loopRadius; z <= loopRadius; z++) {
+                    double distanceSq = (x * x) + (z * z);
+                    if (distanceSq <= blockRadiusSq) {
+                        int tx = centerX + x;
+                        int tz = centerZ + z;
+
+                        if (findOverlappingFloorRecord(otherActiveRecords, tx, floorY, tz) != null) {
+                            continue;
+                        }
+
+                        mutablePos.set(tx, floorY, tz);
+                        BlockState state = world.getBlockState(mutablePos);
+                        if (state.isOf(ModBlocks.DOMAIN_FLOOR) || state.isOf(ModBlocks.DOMAIN_FLOOR_VOID)) {
+                            world.setBlockState(mutablePos, airState, DOMAIN_RESTORE_FLAGS);
+                            modifiedCount++;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Phase 3: Rescue any living entities that would otherwise suffocate inside restored interior blocks
+        if (restoredAboveFloor) {
+            rescueSuffocatingEntities(world, centerX, floorY, centerZ, radius, maxRestoredY);
+        }
+
+        return modifiedCount;
+    }
+
+    private static DomainFloorPersistentState.DomainFloorRecord findOverlappingFloorRecord(
+            List<DomainFloorPersistentState.DomainFloorRecord> activeRecords,
+            int x,
+            int y,
+            int z
+    ) {
+        if (activeRecords == null || activeRecords.isEmpty()) {
+            return null;
+        }
+        for (DomainFloorPersistentState.DomainFloorRecord active : activeRecords) {
+            if (active.isOnFloorDisk(x, y, z)) {
+                return active;
+            }
+        }
+        return null;
+    }
+
+    private static void rescueSuffocatingEntities(
+            ServerWorld world,
+            int centerX,
+            int floorY,
+            int centerZ,
+            double radius,
+            int maxRestoredY
+    ) {
+        Box rescueBox = new Box(
+                centerX - radius - 1.0,
+                floorY,
+                centerZ - radius - 1.0,
+                centerX + radius + 2.0,
+                maxRestoredY + 2.0,
+                centerZ + radius + 2.0
+        );
+        int maxSearchY = world.getTopYInclusive() - 1;
+        BlockPos.Mutable feetPos = new BlockPos.Mutable();
+        BlockPos.Mutable headPos = new BlockPos.Mutable();
+
+        for (LivingEntity living : world.getEntitiesByClass(LivingEntity.class, rescueBox, Entity::isAlive)) {
+            int bx = living.getBlockX();
+            int bz = living.getBlockZ();
+            int startY = living.getBlockY();
+
+            feetPos.set(bx, startY, bz);
+            headPos.set(bx, startY + 1, bz);
+
+            boolean trapped = isBlockingEntity(world, feetPos) || isBlockingEntity(world, headPos);
+            if (!trapped) {
+                continue;
+            }
+
+            for (int safeY = startY + 1; safeY <= maxSearchY; safeY++) {
+                feetPos.set(bx, safeY, bz);
+                headPos.set(bx, safeY + 1, bz);
+                if (!isBlockingEntity(world, feetPos) && !isBlockingEntity(world, headPos)) {
+                    final double targetY = safeY;
+                    living.setVelocity(living.getVelocity().x, 0, living.getVelocity().z);
+                    living.velocityModified = true;
+                    AntiTeleportEffect.runWithBypass(() -> living.teleport(
+                            world,
+                            living.getX(),
+                            targetY,
+                            living.getZ(),
+                            Collections.emptySet(),
+                            living.getYaw(),
+                            living.getPitch(),
+                            false
+                    ));
+                    break;
+                }
+            }
+        }
+    }
+
+    private static boolean isBlockingEntity(ServerWorld world, BlockPos pos) {
+        BlockState state = world.getBlockState(pos);
+        return state.shouldSuffocate(world, pos) || !state.getCollisionShape(world, pos).isEmpty();
     }
 
     /**
@@ -338,7 +623,7 @@ public abstract class DomainExpansion extends Spell {
                     // Remove if it's either standard domain floor or void domain floor
                     var state = world.getBlockState(floorPos);
                     if (state.isOf(ModBlocks.DOMAIN_FLOOR) || state.isOf(ModBlocks.DOMAIN_FLOOR_VOID)) {
-                        world.setBlockState(floorPos, airState, Block.NOTIFY_LISTENERS);
+                        world.setBlockState(floorPos, airState, DOMAIN_RESTORE_FLAGS);
                         clearedCount++;
                     }
                 }
