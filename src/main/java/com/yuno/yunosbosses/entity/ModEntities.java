@@ -166,6 +166,7 @@ public class ModEntities {
         FabricDefaultAttributeRegistry.register(METHODE, MethodeEntity.setAttributes());
         FabricDefaultAttributeRegistry.register(NAOYA, NaoyaEntity.setAttributes());
         FabricDefaultAttributeRegistry.register(FERN, FernEntity.setAttributes());
+        FabricDefaultAttributeRegistry.register(SEVERED_TORSO, SeveredTorsoEntity.setAttributes());
         FabricDefaultAttributeRegistry.register(USELESS_CHICKEN, UselessChickenEntity.createChickenAttributes());
     }
 }

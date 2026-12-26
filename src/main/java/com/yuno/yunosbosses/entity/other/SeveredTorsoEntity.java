@@ -43,7 +43,7 @@ public class SeveredTorsoEntity extends PathAwareEntity {
     }
 
     public static DefaultAttributeContainer.Builder setAttributes() {
-        return PathAwareEntity.createLivingAttributes()
+        return PathAwareEntity.createMobAttributes()
                 .add(EntityAttributes.MAX_HEALTH, 10.0)
                 .add(EntityAttributes.MOVEMENT_SPEED, 0.0)
                 .add(EntityAttributes.KNOCKBACK_RESISTANCE, 1.0)
