@@ -2,6 +2,7 @@ package com.yuno.yunosbosses.mixin;
 
 import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.render.ManaHudRenderer;
+import com.yuno.yunosbosses.render.gui.HudSettingsScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
@@ -20,7 +21,10 @@ public abstract class InGameHudMixin {
 
     @Inject(method = "render", at = @At("HEAD"))
     private void renderManaBarUnderneath(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
-        if (this.client.player != null && !this.client.options.hudHidden && !this.client.player.isSpectator()) {
+        if (this.client.player != null
+                && !this.client.options.hudHidden
+                && !this.client.player.isSpectator()
+                && !(this.client.currentScreen instanceof HudSettingsScreen)) {
             int width = this.client.getWindow().getScaledWidth();
             int height = this.client.getWindow().getScaledHeight();
 

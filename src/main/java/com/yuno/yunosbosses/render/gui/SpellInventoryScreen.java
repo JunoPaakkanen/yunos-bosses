@@ -13,7 +13,9 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -33,6 +35,24 @@ public class SpellInventoryScreen extends Screen {
 
     // Tabs: 0 = Spells, 1 = Binding Vows
     private int activeTab = 0;
+
+    // Settings gear button geometry (sits neatly on the top tab strip next to Binding Vows)
+    private static final int SETTINGS_BTN_OFFSET_X = 154;
+    private static final int SETTINGS_BTN_SIZE = 16;
+
+    // 10x10 pixel-art gear icon bitmap centered inside the 16x16 settings button
+    private static final int[] GEAR_ICON_ROWS = {
+            0b0000110000,
+            0b0101111010,
+            0b0011111100,
+            0b0111001110,
+            0b1110000111,
+            0b1110000111,
+            0b0111001110,
+            0b0011111100,
+            0b0101111010,
+            0b0000110000
+    };
 
     // Selection state
     private Spell selectedSpell = null;
@@ -69,7 +89,7 @@ public class SpellInventoryScreen extends Screen {
 
         if (this.client == null || this.client.player == null) return;
 
-        // Draw Tabs at top
+        // Draw Tabs & Settings gear button at top
         drawTabs(context, mouseX, mouseY);
 
         // Draw GUI Background panel texture (176 x 166 on 256 x 256 sheet)
@@ -93,6 +113,15 @@ public class SpellInventoryScreen extends Screen {
         } else {
             // Binding Vows Tab
             drawBindingVowsTab(context, mouseX, mouseY);
+        }
+
+        // Settings gear hover tooltip (rendered after panel so it is never obscured)
+        if (this.pendingPermanentVow == null && isHoveringSettingsButton(mouseX, mouseY)) {
+            List<Text> tooltip = List.of(
+                    Text.literal("HUD Settings").formatted(Formatting.AQUA, Formatting.BOLD),
+                    Text.literal("Customize mana bar position & scale").formatted(Formatting.GRAY)
+            );
+            context.drawTooltip(this.textRenderer, tooltip, mouseX, mouseY);
         }
 
         // Render Confirmation Dialog modal overlay if active
@@ -138,6 +167,32 @@ public class SpellInventoryScreen extends Screen {
         context.fill(tab1X, tabY, tab1X + tab1W, tabY + tabH, tab1Bg);
         context.drawBorder(tab1X, tabY, tab1W, tabH, tab1BorderCol);
         context.drawText(this.textRenderer, "Binding Vows", tab1X + 9, tabY + 4, tab1TextCol, false);
+
+        // HUD Settings Gear Button (right-aligned on tab strip)
+        int gearBtnX = guiLeft + SETTINGS_BTN_OFFSET_X;
+        boolean hoveringGear = (this.pendingPermanentVow == null) && isHoveringSettingsButton(mouseX, mouseY);
+        int gearBg = hoveringGear ? 0xFF2D384F : 0xFF202235;
+        int gearBorder = hoveringGear ? 0xFF89DCEB : tabInactiveBorder;
+        int gearIconCol = hoveringGear ? 0xFFE0F8F5 : 0xFF8892B0;
+
+        context.fill(gearBtnX, tabY, gearBtnX + SETTINGS_BTN_SIZE, tabY + SETTINGS_BTN_SIZE, gearBg);
+        context.drawBorder(gearBtnX, tabY, SETTINGS_BTN_SIZE, SETTINGS_BTN_SIZE, gearBorder);
+        drawGearIcon(context, gearBtnX + 3, tabY + 3, gearIconCol);
+    }
+
+    private void drawGearIcon(DrawContext context, int startX, int startY, int color) {
+        for (int row = 0; row < GEAR_ICON_ROWS.length; row++) {
+            int bits = GEAR_ICON_ROWS[row];
+            for (int col = 0; col < 10; col++) {
+                if ((bits & (1 << (9 - col))) != 0) {
+                    context.fill(startX + col, startY + row, startX + col + 1, startY + row + 1, color);
+                }
+            }
+        }
+    }
+
+    private boolean isHoveringSettingsButton(int mouseX, int mouseY) {
+        return isHovering(guiLeft + SETTINGS_BTN_OFFSET_X, guiTop - 16, SETTINGS_BTN_SIZE, SETTINGS_BTN_SIZE, mouseX, mouseY);
     }
 
     private int getMaxVowScroll(int vowCount) {
@@ -643,7 +698,7 @@ public class SpellInventoryScreen extends Screen {
             int tabY = guiTop - 16;
             int tabH = 16;
 
-            // Check Tab clicks
+            // Check Tab & Settings gear clicks
             if (button == 0) {
                 // Spells tab
                 if (isHovering(guiLeft + 8, tabY, 56, tabH, (int) mouseX, (int) mouseY)) {
@@ -653,6 +708,12 @@ public class SpellInventoryScreen extends Screen {
                 // Binding Vows tab
                 if (isHovering(guiLeft + 66, tabY, 86, tabH, (int) mouseX, (int) mouseY)) {
                     this.activeTab = 1;
+                    return true;
+                }
+                // HUD Settings gear button
+                if (isHoveringSettingsButton((int) mouseX, (int) mouseY)) {
+                    this.client.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                    this.client.setScreen(new HudSettingsScreen(this));
                     return true;
                 }
             }

@@ -1,6 +1,7 @@
 package com.yuno.yunosbosses;
 
 import com.yuno.yunosbosses.animation.ModAnimations;
+import com.yuno.yunosbosses.config.HudConfig;
 import com.yuno.yunosbosses.entity.ModEntities;
 import com.yuno.yunosbosses.entity.client.*;
 import com.yuno.yunosbosses.network.*;
@@ -56,6 +57,9 @@ public class YunosBossesClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Load client HUD preferences (mana bar & spell overlay position/scale)
+        HudConfig.load();
+
         // Register keybindings
         ModKeybindings.register();
 
