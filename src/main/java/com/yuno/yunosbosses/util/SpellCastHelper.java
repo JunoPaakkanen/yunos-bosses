@@ -142,12 +142,14 @@ public class SpellCastHelper {
             }
         }
 
+        // Check if the spell is on cooldown (and not in the alt-cast window)
+        if (spellComponent.isSpellOnCooldown(spell) && !spellComponent.hasAltCastWindow(spell)) {
+            return false;
+        }
+
         if (spell == ModSpells.SHRINE) {
-            if (spellComponent.getShrineCooldown() > 0) {
-                return false;
-            }
             if (player.isSneaking() && spellComponent.getMeter(spell) < 100) {
-                player.sendMessage(Text.literal("\u00a7cDivine Flame is sealed! Requires 100% Open meter.\u00a7r"), true);
+                player.sendMessage(Text.literal("\u00a7cDivine Flame is sealed!\u00a7r"), true);
                 return false;
             }
         }
@@ -182,6 +184,7 @@ public class SpellCastHelper {
         if (world.isClient || caster == null) return;
 
         spell.cast(world, caster, staff, chargeLevel);
+        ModEntityComponents.SPELL_DATA.get(caster).setSpellCooldown(spell, spell.getCooldownTicks(caster));
     }
 
     // Used for immediate casting of spells

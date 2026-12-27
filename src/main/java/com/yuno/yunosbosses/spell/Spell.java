@@ -55,6 +55,10 @@ public abstract class Spell {
         return 10.0F;
     }
 
+    public int getCooldownTicks(LivingEntity caster) {
+        return 0;
+    }
+
     public Text getManaCostTooltip(PlayerEntity player) {
         float cost = getManaCost(player);
         return Text.literal("Mana Cost: " + formatManaValue(cost)).formatted(Formatting.AQUA);

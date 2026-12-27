@@ -49,6 +49,12 @@ public interface SpellComponent extends Component, AutoSyncedComponent, ServerTi
     void startAltCastWindow(Spell spell, int ticks);
     void clearAltCastWindow(Spell spell);
 
+    // Spell Cooldowns
+    int getSpellCooldown(Spell spell);
+    void setSpellCooldown(Spell spell, int ticks);
+    void clearSpellCooldown(Spell spell);
+    boolean isSpellOnCooldown(Spell spell);
+
     // Projection Sorcery Data
     List<Vec3d> getProjectionImages();
     void setProjectionImages(List<Vec3d> images);
@@ -66,8 +72,4 @@ public interface SpellComponent extends Component, AutoSyncedComponent, ServerTi
 
     int clamp(int newValue);
     void resetCombatState();
-
-    // Shrine Data
-    void setShrineCooldown(int ticks);
-    int getShrineCooldown();
 }

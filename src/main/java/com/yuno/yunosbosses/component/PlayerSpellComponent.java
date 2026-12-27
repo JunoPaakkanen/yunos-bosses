@@ -42,6 +42,9 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
     // Timer tracking for alt cast windows
     private final Map<Identifier, Integer> activeAltCasts = new HashMap<>();
 
+    // Timer tracking for spell cooldowns
+    private final Map<Identifier, Integer> spellCooldowns = new HashMap<>();
+
     // Projection Sorcery memory
     private List<Vec3d> projectionImages = new ArrayList<>();
     private int projectionIndex = 0;
@@ -51,9 +54,6 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
 
     // Spell Meters (Generic)
     private final Map<Identifier, Integer> spellMeters = new HashMap<>();
-
-    // Shrine Data
-    private int shrineCooldown = 0;
 
     // Constructor to grab the player
     public PlayerSpellComponent(LivingEntity player) {
@@ -232,6 +232,10 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
         this.activeAltCasts.clear();
         readView.read("ActiveAltCasts", Codec.unboundedMap(Identifier.CODEC, Codec.INT)).ifPresent(this.activeAltCasts::putAll);
 
+        // Read active spell cooldowns
+        this.spellCooldowns.clear();
+        readView.read("SpellCooldowns", Codec.unboundedMap(Identifier.CODEC, Codec.INT)).ifPresent(this.spellCooldowns::putAll);
+
         // Read max slots
         this.maxSpellSlots = readView.getInt("MaxSpellSlots", 3);
 
@@ -267,9 +271,6 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
             }
         }
 
-        // Read Shrine cooldown
-        this.shrineCooldown = readView.getInt("ShrineCooldown", 0);
-
         // Read Open Domain unlock
         this.openDomainUnlocked = readView.getBoolean("OpenDomainUnlocked", false);
     }
@@ -294,6 +295,11 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
             writeView.put("ActiveAltCasts", Codec.unboundedMap(Identifier.CODEC, Codec.INT), this.activeAltCasts);
         }
 
+        // Persist the active spell cooldowns
+        if (!this.spellCooldowns.isEmpty()) {
+            writeView.put("SpellCooldowns", Codec.unboundedMap(Identifier.CODEC, Codec.INT), this.spellCooldowns);
+        }
+
         // Persist max slots
         writeView.putInt("MaxSpellSlots", this.maxSpellSlots);
 
@@ -316,9 +322,6 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
             writeView.put("SpellMeters", Codec.unboundedMap(Identifier.CODEC, Codec.INT), this.spellMeters);
         }
         writeView.putInt("FrameMeter", getMeter(ModSpells.PROJECTION_SORCERY));
-
-        // Persist Shrine cooldown
-        writeView.putInt("ShrineCooldown", this.shrineCooldown);
 
         // Persist Open Domain unlock
         writeView.putBoolean("OpenDomainUnlocked", this.openDomainUnlocked);
@@ -377,6 +380,30 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
     public void clearAltCastWindow(Spell spell) {
         this.activeAltCasts.remove(spell.getId());
         ModEntityComponents.SPELL_DATA.sync(this.player);
+    }
+
+    @Override
+    public int getSpellCooldown(Spell spell) {
+        return spellCooldowns.getOrDefault(spell.getId(), 0);
+    }
+
+    @Override
+    public void setSpellCooldown(Spell spell, int ticks) {
+        if (ticks <= 0) {
+            spellCooldowns.remove(spell.getId());
+            return;
+        }
+        spellCooldowns.put(spell.getId(), ticks);
+    }
+
+    @Override
+    public void clearSpellCooldown(Spell spell) {
+        spellCooldowns.remove(spell.getId());
+    }
+
+    @Override
+    public boolean isSpellOnCooldown(Spell spell) {
+        return getSpellCooldown(spell) > 0;
     }
 
     @Override
@@ -482,18 +509,6 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
         addMeter(spell, 1);
     }
 
-    // Shrine Data
-    @Override
-    public void setShrineCooldown(int ticks) {
-        this.shrineCooldown = Math.max(ticks, 0);
-        ModEntityComponents.SPELL_DATA.sync(this.player);
-    }
-
-    @Override
-    public int getShrineCooldown() {
-        return this.shrineCooldown;
-    }
-
     @Override
     public int clamp(int newValue) {
         if (newValue > 100) return 100;
@@ -535,13 +550,16 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
             return false; // Keep counting down
         });
 
-        // Tick down Shrine cooldown
-        if (this.shrineCooldown > 0) {
-            this.shrineCooldown--;
-            if (this.shrineCooldown == 0) {
+        // Ticks down the spell cooldowns
+        this.spellCooldowns.entrySet().removeIf(entry -> {
+            int next = entry.getValue() - 1;
+            if (next <= 0) {
                 needsSync[0] = true;
+                return true; // finished, delete from map
             }
-        }
+            entry.setValue(next);
+            return false; // keep counting down
+        });
 
         int targetFloor = getDecayFloor();
 
@@ -579,7 +597,7 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
         this.projectionImages.clear();
         this.projectionIndex = 0;
         this.activeAltCasts.clear();
-        this.shrineCooldown = 0;
+        this.spellCooldowns.clear();
         this.canChangeSpell = true;
         updateSpeedAttribute();
         ModEntityComponents.SPELL_DATA.sync(this.player);

@@ -70,9 +70,6 @@ public class Shrine extends Spell {
         if (world.isClient) return;
 
         SpellComponent component = ModEntityComponents.SPELL_DATA.get(caster);
-        if (component.getShrineCooldown() > 0) {
-            return;
-        }
 
         float potency = switch (chargeLevel) {
             case 2 -> 1.5F; // Charge level 2 = 150% potency
@@ -107,17 +104,14 @@ public class Shrine extends Spell {
 
             if (hasFurnaceVow && isFinisherWindow) {
                 // Thermobaric finisher unlocked with Furnace Binding Vow during the domain finisher window
-                component.setShrineCooldown(60);
                 DomainExpansionShrine.triggerKaminoFinisher(world, caster, staff, chargeLevel, activeBarrier);
             } else {
-                component.setShrineCooldown(40);
                 // With Furnace Vow outside the domain finisher window, Flame Arrow loses all AOE (single-target direct hit only).
                 // Without Furnace Vow, it maintains its standard high-damage AOE whether inside or outside the domain.
                 boolean singleTargetOnly = hasFurnaceVow;
                 shootFlameArrow(world, caster, staff, potency, singleTargetOnly);
             }
         } else {
-            component.setShrineCooldown(10);
             component.addMeter(this, 10);
             fireDismantle(world, caster, staff, potency);
         }
@@ -585,6 +579,11 @@ public class Shrine extends Spell {
     @Override
     public float getManaCost(LivingEntity caster) {
         return 80.0F;
+    }
+
+    @Override
+    public int getCooldownTicks(LivingEntity caster) {
+        return 10;
     }
 
     @Override
