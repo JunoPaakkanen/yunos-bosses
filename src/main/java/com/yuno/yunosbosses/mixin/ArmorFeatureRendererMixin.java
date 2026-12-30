@@ -2,6 +2,9 @@ package com.yuno.yunosbosses.mixin;
 
 import com.yuno.yunosbosses.item.ModItems;
 import com.yuno.yunosbosses.util.FrameFreezeStateAccess;
+import com.zigythebird.playeranim.accessors.IPlayerAnimationState;
+import com.zigythebird.playeranim.animation.PlayerAnimManager;
+import com.zigythebird.playeranimcore.api.firstPerson.FirstPersonMode;
 import net.minecraft.client.model.Dilation;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.equipment.EquipmentRenderer;
@@ -51,6 +54,20 @@ public abstract class ArmorFeatureRendererMixin<S extends BipedEntityRenderState
     )
     private void yunosbosses$captureState(MatrixStack matrixStack, VertexConsumerProvider vertexConsumerProvider, int i, S bipedEntityRenderState, float f, float g, CallbackInfo ci) {
         this.yunosbosses$currentState = bipedEntityRenderState;
+    }
+
+    @Inject(method = "renderArmor", at = @At("HEAD"), cancellable = true)
+    private void yunosbosses$hideArmorInFirstPerson(MatrixStack matrices, VertexConsumerProvider vertexConsumers, ItemStack stack, EquipmentSlot armorSlot, int light, A armorModel, CallbackInfo ci) {
+        if (FirstPersonMode.isFirstPersonPass()
+                && this.yunosbosses$currentState instanceof IPlayerAnimationState animState
+                && animState.playerAnimLib$isCameraEntity()) {
+            PlayerAnimManager manager = animState.playerAnimLib$getAnimManager();
+            if (manager != null && manager.isActive() && manager.getFirstPersonMode() == FirstPersonMode.THIRD_PERSON_MODEL) {
+                if (!manager.getFirstPersonConfiguration().isShowArmor() || armorSlot != EquipmentSlot.CHEST) {
+                    ci.cancel();
+                }
+            }
+        }
     }
 
     @ModifyVariable(

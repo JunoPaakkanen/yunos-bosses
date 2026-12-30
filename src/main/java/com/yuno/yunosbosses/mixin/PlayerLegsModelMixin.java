@@ -19,17 +19,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Map;
 
-@Mixin(PlayerEntityModel.class)
+@Mixin(value = PlayerEntityModel.class, priority = 2002) // Apply after PAL's PlayerModelMixin (priority 2001)
 public class PlayerLegsModelMixin {
 
     @Inject(method = "setAngles(Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;)V", at = @At("HEAD"))
     private void yunosbosses$resetHeadVisibility(PlayerEntityRenderState state, CallbackInfo ci) {
         // In 1.21.2+, Minecraft's PlayerEntityModel#setAngles resets the visibility of body, arms, legs,
         // jacket, sleeves, hat, and pants each frame, but omits resetting head.visible.
-        // Once head.visible is set to false during transformation, it never gets restored automatically.
-        // We explicitly reset it here before angles and transformations are evaluated.
+        // Once head.visible is set to false during transformation or first-person animation, it never gets
+        // restored automatically. We explicitly reset it here before angles and transformations are evaluated.
         PlayerEntityModel model = (PlayerEntityModel) (Object) this;
-        model.head.visible = !state.spectator;
+        model.head.visible = true;
         model.head.hidden = false;
         model.hat.hidden = false;
         model.body.hidden = false;
@@ -92,10 +92,31 @@ public class PlayerLegsModelMixin {
             }
         }
 
-        // In first person animation pass, ensure sleeves mirror arm visibility
+        // In first-person animation pass (running after PAL's PlayerModelMixin), enforce both visible=false
+        // and hidden=true on head/body/legs for shader & Sodium compatibility, and mirror arm visibility onto sleeves.
         if (FirstPersonMode.isFirstPersonPass() && state instanceof IPlayerAnimationState animState && animState.playerAnimLib$isCameraEntity()) {
+            model.head.visible = false;
+            model.hat.visible = false;
+            model.body.visible = false;
+            model.jacket.visible = false;
+            model.leftLeg.visible = false;
+            model.rightLeg.visible = false;
+            model.leftPants.visible = false;
+            model.rightPants.visible = false;
+
+            model.head.hidden = true;
+            model.hat.hidden = true;
+            model.body.hidden = true;
+            model.jacket.hidden = true;
+            model.leftLeg.hidden = true;
+            model.rightLeg.hidden = true;
+            model.leftPants.hidden = true;
+            model.rightPants.hidden = true;
+
             model.rightSleeve.hidden = model.rightArm.hidden;
             model.leftSleeve.hidden = model.leftArm.hidden;
+            model.rightSleeve.visible = model.rightArm.visible && state.rightSleeveVisible;
+            model.leftSleeve.visible = model.leftArm.visible && state.leftSleeveVisible;
         }
     }
 

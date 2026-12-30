@@ -36,7 +36,8 @@
     "PlayerAttackAnimationMixin",
     "PlayerFirstPersonRendererMixin",
     "PlayerLegsModelMixin",
-    "SpecialGuiElementRendererMixin"
+    "SpecialGuiElementRendererMixin",
+    "WorldRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1
