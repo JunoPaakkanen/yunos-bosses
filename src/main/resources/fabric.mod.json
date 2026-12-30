@@ -11,7 +11,7 @@
 		"homepage": "https://github.com/JunoPaakkanen/yunos-bosses",
 		"sources": "https://github.com/JunoPaakkanen/yunos-bosses"
 	},
-	"license": "CC0-1.0",
+	"license": "MIT",
 	"icon": "assets/yunosbosses/icon.png",
 	"environment": "*",
 	"entrypoints": {
