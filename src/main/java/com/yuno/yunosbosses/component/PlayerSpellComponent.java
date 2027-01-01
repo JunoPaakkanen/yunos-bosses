@@ -3,6 +3,7 @@ package com.yuno.yunosbosses.component;
 import com.mojang.serialization.Codec;
 import com.yuno.yunosbosses.effect.ModEffects;
 import com.yuno.yunosbosses.item.ModItems;
+import com.yuno.yunosbosses.item.custom.StaffItem;
 import com.yuno.yunosbosses.spell.ModSpells;
 import com.yuno.yunosbosses.spell.Spell;
 import com.yuno.yunosbosses.spell.implementation.misc.ProjectionSorcery;
@@ -591,6 +592,7 @@ public class PlayerSpellComponent implements SpellComponent, ServerTickingCompon
 
     @Override
     public void resetCombatState() {
+        StaffItem.clearChargingSpell(this.player.getUuid());
         this.projectionSpeedStacks = 0;
         this.speedStackDecayTimer = 0;
         this.spellMeters.clear();

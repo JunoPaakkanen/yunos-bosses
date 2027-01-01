@@ -18,9 +18,25 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.world.World;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 public class StaffItem extends Item {
+    private static class ChargingState {
+        final Spell spell;
+        float manaSpent;
+
+        ChargingState(Spell spell, float initialManaSpent) {
+            this.spell = spell;
+            this.manaSpent = initialManaSpent;
+        }
+    }
+
+    private static final Map<UUID, ChargingState> CHARGING_SPELLS = new ConcurrentHashMap<>();
+    private static final Map<UUID, Float> ACTIVE_RELEASE_MANA_SPENT = new ConcurrentHashMap<>();
+
     // Properties
     private final float powerMultiplier;
     private final float refinementMultiplier;
@@ -29,6 +45,30 @@ public class StaffItem extends Item {
         super(settings);
         this.powerMultiplier = powerMultiplier;
         this.refinementMultiplier = refinementMultiplier;
+    }
+
+    public static boolean isChargingStaff(LivingEntity entity) {
+        return entity != null && entity.isUsingItem() && entity.getActiveItem().getItem() instanceof StaffItem;
+    }
+
+    /**
+     * Returns the total mana-equivalent cost already paid during a charged staff cast while
+     * {@link #onStoppedUsing} is executing, or {@code null} for instant/non-staff casts.
+     */
+    public static Float getActiveReleaseManaSpent(UUID uuid) {
+        return uuid != null ? ACTIVE_RELEASE_MANA_SPENT.get(uuid) : null;
+    }
+
+    public static void clearChargingSpell(UUID uuid) {
+        if (uuid != null) {
+            CHARGING_SPELLS.remove(uuid);
+            ACTIVE_RELEASE_MANA_SPENT.remove(uuid);
+        }
+    }
+
+    public static void clearState() {
+        CHARGING_SPELLS.clear();
+        ACTIVE_RELEASE_MANA_SPENT.clear();
     }
 
     @Override
@@ -62,7 +102,7 @@ public class StaffItem extends Item {
 
         if (active != null) {
             // --- INSTANT CAST SPELLS ---
-            if (!active.canBeCharged()) {
+            if (!active.canBeCharged(user)) {
                 if (SpellCastHelper.tryCastSpell(active, world, user, staff)) {
                     // Success!
                     return ActionResult.SUCCESS;
@@ -73,7 +113,9 @@ public class StaffItem extends Item {
 
             // --- CHARGED SPELLS ---
             else {
+                float initialManaCost = active.getManaCost(user);
                 if (SpellCastHelper.canStartCasting(active, user)) {
+                    CHARGING_SPELLS.put(user.getUuid(), new ChargingState(active, initialManaCost));
                     user.setCurrentHand(hand);
                     return ActionResult.CONSUME;
                 }
@@ -90,52 +132,69 @@ public class StaffItem extends Item {
         }
         if (world.isClient) return;
 
-        int ticksUsed = this.getMaxUseTime(stack, user) - remainingUseTicks;
+        ChargingState chargingState = CHARGING_SPELLS.get(user.getUuid());
         Spell active = ModEntityComponents.SPELL_DATA.get(user).getActiveSpell();
+        if (chargingState == null || chargingState.spell != active) {
+            CHARGING_SPELLS.remove(user.getUuid());
+            user.stopUsingItem();
+            return;
+        }
 
-        if (active != null) {
-            // After 1 second, start draining additional mana for "Overcharging"
-            if (ticksUsed > 20) {
-                if (user instanceof PlayerEntity player) {
-                    var mana = ModEntityComponents.MANA.get(player);
-                    if (mana.getMana() > 0) {
-                        // Drain mana smoothly every tick (5% of base cost per tick) while mana remains
-                        float drainRate = active.getManaCost(user) * 0.05f;
-                        if (!SpellCastHelper.consumeManaOrHealth(player, drainRate, true)) {
-                            user.stopUsingItem();
-                        }
-                    } else if (ticksUsed % 5 == 0) {
-                        // Once mana is empty, apply health drain in discrete pulses every 5 ticks (0.25s)
-                        float pulseCost = active.getManaCost(user) * 0.25f;
-                        if (!SpellCastHelper.consumeManaOrHealth(player, pulseCost, true)) {
-                            user.stopUsingItem();
-                        }
+        Spell chargingSpell = chargingState.spell;
+        int ticksUsed = this.getMaxUseTime(stack, user) - remainingUseTicks;
+
+        // After 1 second, start draining additional mana for "Overcharging"
+        if (ticksUsed > 20) {
+            if (user instanceof PlayerEntity player) {
+                var mana = ModEntityComponents.MANA.get(player);
+                if (mana.getMana() > 0) {
+                    // Drain mana smoothly every tick (3% of base cost per tick) while mana remains
+                    float drainRate = chargingSpell.getManaCost(user) * 0.03f;
+                    if (SpellCastHelper.consumeManaOrHealth(player, drainRate, true)) {
+                        chargingState.manaSpent += drainRate;
+                    } else {
+                        user.stopUsingItem();
                     }
-                } else {
-                    float drainRate = active.getManaCost(user) * 0.05f;
-                    if (!ModEntityComponents.MANA.get(user).useMana(drainRate)) {
-                        // Out of mana! Force release the spell early.
+                } else if (ticksUsed % 5 == 0) {
+                    // Once mana is empty, apply health drain in discrete pulses every 5 ticks (0.25s)
+                    float pulseCost = chargingSpell.getManaCost(user) * 0.15f;
+                    if (SpellCastHelper.consumeManaOrHealth(player, pulseCost, true)) {
+                        chargingState.manaSpent += pulseCost;
+                    } else {
                         user.stopUsingItem();
                     }
                 }
+            } else {
+                float drainRate = chargingSpell.getManaCost(user) * 0.03f;
+                if (ModEntityComponents.MANA.get(user).useMana(drainRate)) {
+                    chargingState.manaSpent += drainRate;
+                } else {
+                    // Out of mana! Force release the spell early.
+                    user.stopUsingItem();
+                }
             }
-
-            // TODO: In the future spawn particles here depending on the charge level
         }
+
+        // TODO: In the future spawn particles here depending on the charge level
     }
 
     @Override
     public boolean onStoppedUsing(ItemStack stack, World world, LivingEntity user, int remainingUseTicks) {
         if (world.isClient) return false;
 
-        Spell active = ModEntityComponents.SPELL_DATA.get(user).getActiveSpell();
-        if (active != null) {
+        ChargingState chargingState = CHARGING_SPELLS.remove(user.getUuid());
+        if (chargingState != null) {
             // Calculate how long they held it
             int ticksUsed = this.getMaxUseTime(stack, user) - remainingUseTicks;
             int chargeLevel = calculateChargeLevel(ticksUsed);
 
             // Execute the final cast (even if forcefully stopped by Frame Freeze)
-            SpellCastHelper.castChargedSpell(active, world, user, stack, chargeLevel);
+            ACTIVE_RELEASE_MANA_SPENT.put(user.getUuid(), chargingState.manaSpent);
+            try {
+                SpellCastHelper.castChargedSpell(chargingState.spell, world, user, stack, chargeLevel);
+            } finally {
+                ACTIVE_RELEASE_MANA_SPENT.remove(user.getUuid());
+            }
             return true;
         }
         return false;

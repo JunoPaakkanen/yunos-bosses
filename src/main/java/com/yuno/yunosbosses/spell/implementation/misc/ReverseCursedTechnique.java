@@ -23,6 +23,9 @@ import java.util.List;
 
 public class ReverseCursedTechnique extends Spell {
 
+    private static final float NORMAL_HEAL_AMOUNT = 7.0F;
+    private static final int COOLDOWN_TICKS = 50; // 2.5 seconds
+
     public ReverseCursedTechnique(Identifier id, SpellRarity rarity) { super(id, true, rarity); }
 
     @Override
@@ -35,15 +38,20 @@ public class ReverseCursedTechnique extends Spell {
     }
 
     @Override
+    public int getCooldownTicks(LivingEntity caster) {
+        return COOLDOWN_TICKS;
+    }
+
+    @Override
     public Text getManaCostTooltip(PlayerEntity player) {
         return Text.literal("Mana Cost: 50").formatted(Formatting.AQUA);
     }
 
     @Override
     public void appendVariantTooltips(PlayerEntity player, List<Text> tooltip) {
-        tooltip.add(Text.literal("• Normal Cast: ").formatted(Formatting.GOLD)
-                .append(Text.literal("Restores health").formatted(Formatting.GRAY)));
-        tooltip.add(Text.literal("• Sneak Cast (in Burnout): ").formatted(Formatting.GOLD)
+        tooltip.add(Text.literal("\u2022 Normal Cast: ").formatted(Formatting.GOLD)
+                .append(Text.literal("Restores 7 HP").formatted(Formatting.GRAY)));
+        tooltip.add(Text.literal("\u2022 Sneak Cast (in Burnout): ").formatted(Formatting.GOLD)
                 .append(Text.literal("Resets Technique Burnout, inflicts Brain Damage (max 5)").formatted(Formatting.GRAY)));
     }
 
@@ -93,7 +101,7 @@ public class ReverseCursedTechnique extends Spell {
                 if (currentBrainDamage >= 5) {
                     // Brain is too severely damaged to reset Technique Burnout
                     if (caster instanceof PlayerEntity player) {
-                        player.sendMessage(Text.literal("§4Your brain is too damaged to reset Technique Burnout!§r"), true);
+                        player.sendMessage(Text.literal("\u00a74Your brain is too damaged to reset Technique Burnout!\u00a7r"), true);
                     }
                     if (world instanceof ServerWorld serverWorld) {
                         caster.damage(serverWorld, caster.getDamageSources().magic(), 6.0F);
@@ -117,8 +125,8 @@ public class ReverseCursedTechnique extends Spell {
 
                 if (caster instanceof PlayerEntity player) {
                     String warning = newBrainDamage >= 5
-                            ? "§4Technique Burnout reset! CRITICAL Brain Damage (5/5) — Domain Expansion locked!§r"
-                            : "§cTechnique Burnout reset! Brain Damage: " + newBrainDamage + "/5§r";
+                            ? "\u00a74Technique Burnout reset! CRITICAL Brain Damage (5/5) \u2014 Domain Expansion locked!\u00a7r"
+                            : "\u00a7cTechnique Burnout reset! Brain Damage: " + newBrainDamage + "/5\u00a7r";
                     player.sendMessage(Text.literal(warning), true);
                 }
 
@@ -139,7 +147,7 @@ public class ReverseCursedTechnique extends Spell {
 
             } else {
                 // Normal cast
-                caster.heal(3.0F);
+                caster.heal(NORMAL_HEAL_AMOUNT);
             }
         }
     }

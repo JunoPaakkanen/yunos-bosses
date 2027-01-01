@@ -73,6 +73,6 @@ public class DefensiveMagic extends Spell {
 
     @Override
     public float getManaCost(LivingEntity caster) {
-        return 12.0F;
+        return 6.0F;
     }
 }

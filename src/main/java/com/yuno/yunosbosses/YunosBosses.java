@@ -9,6 +9,7 @@ import com.yuno.yunosbosses.event.ModCommands;
 import com.yuno.yunosbosses.event.ModEvents;
 import com.yuno.yunosbosses.item.ModItemGroups;
 import com.yuno.yunosbosses.item.ModItems;
+import com.yuno.yunosbosses.item.custom.StaffItem;
 import com.yuno.yunosbosses.network.*;
 import com.yuno.yunosbosses.particle.ModParticles;
 import com.yuno.yunosbosses.sound.BlackFlashSoundManager;
@@ -107,6 +108,7 @@ public class YunosBosses implements ModInitializer {
 			BlackFlashSoundManager.clearState();
 			ProjectionSorcery.clearState();
 			CuttingMagicReelseiden.clearState();
+			StaffItem.clearState();
 			UnlockManager.clearState();
 			BossTotemTracker.clearAll();
 			BossContributionTracker.clearAll();

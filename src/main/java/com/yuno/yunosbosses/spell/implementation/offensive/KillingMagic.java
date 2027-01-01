@@ -149,7 +149,7 @@ public class KillingMagic extends Spell {
 
     @Override
     public float getManaCost(LivingEntity caster) {
-        return 60.0F;
+        return 35.0F;
     }
 
     public void fireBeam(World world, LivingEntity caster, Vec3d start, int maxRange, int delay,
@@ -157,6 +157,16 @@ public class KillingMagic extends Spell {
                          float tunnelRadius, float impactRadius, float soundPitch,
                          float knockbackHoriz, float knockbackVert,
                          boolean useCustomStart, Vec3d customDirection) {
+        fireBeam(world, caster, start, maxRange, delay, durationTicks, beamRadius, damageRadius,
+                trueDamage, tunnelRadius, impactRadius, soundPitch, knockbackHoriz, knockbackVert,
+                useCustomStart, customDirection, false);
+    }
+
+    public void fireBeam(World world, LivingEntity caster, Vec3d start, int maxRange, int delay,
+                         int durationTicks, float beamRadius, float damageRadius, float trueDamage,
+                         float tunnelRadius, float impactRadius, float soundPitch,
+                         float knockbackHoriz, float knockbackVert,
+                         boolean useCustomStart, Vec3d customDirection, boolean bypassInvulnerability) {
 
         BeamPayload payload = new BeamPayload(
                 caster.getUuid(),
@@ -190,7 +200,7 @@ public class KillingMagic extends Spell {
             ServerWorld serverWorld = (ServerWorld) world;
 
             executeBeamEffect(serverWorld, caster, firingOrigin, firingDir, maxRange, damageRadius,
-                    trueDamage, tunnelRadius, impactRadius, soundPitch, knockbackHoriz, knockbackVert);
+                    trueDamage, tunnelRadius, impactRadius, soundPitch, knockbackHoriz, knockbackVert, bypassInvulnerability);
         };
 
         if (delay <= 0) {
@@ -205,8 +215,17 @@ public class KillingMagic extends Spell {
                                      float damageRadius, float trueDamage, float tunnelRadius,
                                      float impactRadius, float soundPitch,
                                      float knockbackHoriz, float knockbackVert) {
+        fireBeamTowardTarget(world, caster, start, direction, maxRange, delay, durationTicks, beamRadius,
+                damageRadius, trueDamage, tunnelRadius, impactRadius, soundPitch, knockbackHoriz, knockbackVert, false);
+    }
+
+    public void fireBeamTowardTarget(World world, LivingEntity caster, Vec3d start, Vec3d direction,
+                                     int maxRange, int delay, int durationTicks, float beamRadius,
+                                     float damageRadius, float trueDamage, float tunnelRadius,
+                                     float impactRadius, float soundPitch,
+                                     float knockbackHoriz, float knockbackVert, boolean bypassInvulnerability) {
         fireBeam(world, caster, start, maxRange, delay, durationTicks, beamRadius, damageRadius,
-                trueDamage, tunnelRadius, impactRadius, soundPitch, knockbackHoriz, knockbackVert, true, direction);
+                trueDamage, tunnelRadius, impactRadius, soundPitch, knockbackHoriz, knockbackVert, true, direction, bypassInvulnerability);
     }
 
     /**
@@ -378,6 +397,14 @@ public class KillingMagic extends Spell {
                                          int maxRange, float damageRadius, float trueDamage,
                                          float tunnelRadius, float impactRadius, float soundPitch,
                                          float knockbackHoriz, float knockbackVert) {
+        executeBeamEffect(world, caster, origin, direction, maxRange, damageRadius, trueDamage,
+                tunnelRadius, impactRadius, soundPitch, knockbackHoriz, knockbackVert, false);
+    }
+
+    public static void executeBeamEffect(ServerWorld world, LivingEntity caster, Vec3d origin, Vec3d direction,
+                                         int maxRange, float damageRadius, float trueDamage,
+                                         float tunnelRadius, float impactRadius, float soundPitch,
+                                         float knockbackHoriz, float knockbackVert, boolean bypassInvulnerability) {
 
         RegistryKey<World> dimension = world.getRegistryKey();
 
@@ -449,6 +476,9 @@ public class KillingMagic extends Spell {
                 if (caster instanceof YunosBossEntity && entity instanceof LivingEntity living) {
                     BossCombatHelper.applySignatureDamage(world, living, caster, trueDamage);
                 } else {
+                    if (bypassInvulnerability) {
+                        entity.timeUntilRegen = 0;
+                    }
                     entity.damage(world, world.getDamageSources().indirectMagic(caster, caster), trueDamage);
                 }
 

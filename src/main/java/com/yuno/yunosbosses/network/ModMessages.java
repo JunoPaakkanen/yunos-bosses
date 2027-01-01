@@ -31,7 +31,7 @@ public class ModMessages {
         ServerPlayNetworking.registerGlobalReceiver(SpellCyclePayload.ID, (payload, context) -> {
             context.server().execute(() -> {
                 ServerPlayerEntity player = context.player();
-                if (!player.isAlive() || player.isSpectator()) return;
+                if (!player.isAlive() || player.isSpectator() || StaffItem.isChargingStaff(player)) return;
                 var component = ModEntityComponents.SPELL_DATA.get(player);
                 component.cycleSpell();
                 ModEntityComponents.SPELL_DATA.sync(player);
@@ -41,7 +41,7 @@ public class ModMessages {
         ServerPlayNetworking.registerGlobalReceiver(EquipSpellPayload.ID, (payload, context) -> {
             context.server().execute(() -> {
                 ServerPlayerEntity player = context.player();
-                if (!player.isAlive() || player.isSpectator()) return;
+                if (!player.isAlive() || player.isSpectator() || StaffItem.isChargingStaff(player)) return;
                 var component = ModEntityComponents.SPELL_DATA.get(player);
                 if (!component.canChangeSpell()) return;
 

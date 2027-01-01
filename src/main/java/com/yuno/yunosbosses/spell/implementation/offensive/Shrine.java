@@ -25,6 +25,7 @@ import com.yuno.yunosbosses.util.ActiveBarrier;
 import com.yuno.yunosbosses.util.BarrierManager;
 import com.yuno.yunosbosses.util.BossCombatHelper;
 import com.yuno.yunosbosses.util.DelayedServerEffects;
+import com.yuno.yunosbosses.util.SpellCastHelper;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
@@ -56,6 +57,9 @@ import java.util.Set;
 
 public class Shrine extends Spell {
 
+    private static final float DISMANTLE_MANA = 50.0F;
+    private static final float FLAME_ARROW_MANA = 80.0F;
+
     public Shrine(Identifier id, SpellRarity rarity) {
         super(id, true, rarity, true);
     }
@@ -81,13 +85,29 @@ public class Shrine extends Spell {
             // Flame Arrow ALWAYS requires 100% meter to unlock!
             if (component.getMeter(this) < 100) {
                 if (caster instanceof PlayerEntity player) {
-                    player.sendMessage(Text.literal("§cDivine Flame is sealed! Requires 100% Open meter.§r"), true);
-                    // Only refund mana if Blood for Mana is not active (prevents converting HP spend into free mana)
+                    player.sendMessage(Text.literal("\u00a7cDivine Flame is sealed! Requires 100% Open meter.\u00a7r"), true);
+                    // Only refund Dismantle's base mana if Blood for Mana is not active
+                    // (SpellCastHelper already blocks sneak-casting with <100% meter before deducting Flame Arrow mana)
                     if (!BindingVowManager.hasVow(player, BloodForManaBindingVow.ID)) {
-                        ModEntityComponents.MANA.get(caster).addMana(this.getManaCost(caster));
+                        ModEntityComponents.MANA.get(caster).addMana(DISMANTLE_MANA);
                     }
                 }
                 return;
+            }
+
+            // If this cast started as a charged Dismantle and transitioned into Flame Arrow mid-charge,
+            // charge the remaining mana cost up to FLAME_ARROW_MANA; fall back to Dismantle if unaffordable.
+            Float chargedManaSpent = StaffItem.getActiveReleaseManaSpent(caster.getUuid());
+            if (chargedManaSpent != null && caster instanceof PlayerEntity player) {
+                float remainingCost = FLAME_ARROW_MANA - chargedManaSpent;
+                if (remainingCost > 0.0F && !SpellCastHelper.consumeManaOrHealth(player, remainingCost, false)) {
+                    if (!player.isAlive()) {
+                        return;
+                    }
+                    component.addMeter(this, 10);
+                    fireDismantle(world, caster, staff, potency);
+                    return;
+                }
             }
 
             boolean hasFurnaceVow = BindingVowManager.hasVow(caster, ModBindingVows.FURNACE);
@@ -102,14 +122,15 @@ public class Shrine extends Spell {
 
             component.setMeter(this, 0);
 
+            // Flame Arrow and Kamino Finisher are never chargeable and always fire at Charge Level 1 (1.0F potency)
             if (hasFurnaceVow && isFinisherWindow) {
                 // Thermobaric finisher unlocked with Furnace Binding Vow during the domain finisher window
-                DomainExpansionShrine.triggerKaminoFinisher(world, caster, staff, chargeLevel, activeBarrier);
+                DomainExpansionShrine.triggerKaminoFinisher(world, caster, staff, 1, activeBarrier);
             } else {
                 // With Furnace Vow outside the domain finisher window, Flame Arrow loses all AOE (single-target direct hit only).
                 // Without Furnace Vow, it maintains its standard high-damage AOE whether inside or outside the domain.
                 boolean singleTargetOnly = hasFurnaceVow;
-                shootFlameArrow(world, caster, staff, potency, singleTargetOnly);
+                shootFlameArrow(world, caster, staff, 1.0F, singleTargetOnly);
             }
         } else {
             component.addMeter(this, 10);
@@ -577,8 +598,21 @@ public class Shrine extends Spell {
     }
 
     @Override
+    public boolean canBeCharged(LivingEntity caster) {
+        return caster == null || !caster.isSneaking();
+    }
+
+    @Override
     public float getManaCost(LivingEntity caster) {
-        return 80.0F;
+        if (caster != null && caster.isSneaking() && !caster.isUsingItem()) {
+            return FLAME_ARROW_MANA;
+        }
+        return DISMANTLE_MANA;
+    }
+
+    @Override
+    public Text getManaCostTooltip(PlayerEntity player) {
+        return Text.literal("Mana Cost: 50 (Dismantle) / 80 (Flame Arrow)").formatted(Formatting.AQUA);
     }
 
     @Override
@@ -588,9 +622,9 @@ public class Shrine extends Spell {
 
     @Override
     public void appendVariantTooltips(PlayerEntity player, List<Text> tooltip) {
-        tooltip.add(Text.literal("• Normal Cast: ").formatted(Formatting.GOLD)
+        tooltip.add(Text.literal("\u2022 Normal Cast: ").formatted(Formatting.GOLD)
                 .append(Text.literal("Fires Dismantle slashes (+10% Open meter)").formatted(Formatting.GRAY)));
-        tooltip.add(Text.literal("• Sneak Cast: ").formatted(Formatting.GOLD)
+        tooltip.add(Text.literal("\u2022 Sneak Cast: ").formatted(Formatting.GOLD)
                 .append(Text.literal("Fires Divine Flame Arrow (Requires 100% Open meter)").formatted(Formatting.GRAY)));
     }
 

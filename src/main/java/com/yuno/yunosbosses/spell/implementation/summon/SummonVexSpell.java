@@ -31,6 +31,8 @@ import java.util.List;
 
 public class SummonVexSpell extends Spell {
 
+    private static final int COOLDOWN_TICKS = 200; // 10 seconds
+
     public SummonVexSpell(Identifier id, SpellRarity rarity) {
         super(id, rarity);
     }
@@ -55,6 +57,11 @@ public class SummonVexSpell extends Spell {
     }
 
     @Override
+    public int getCooldownTicks(LivingEntity caster) {
+        return COOLDOWN_TICKS;
+    }
+
+    @Override
     public Text getManaCostTooltip(PlayerEntity player) {
         float cost = player != null ? getManaCost(player) : 50.0F;
         if (cost > 50.0F) {
@@ -65,7 +72,7 @@ public class SummonVexSpell extends Spell {
 
     @Override
     public void appendVariantTooltips(PlayerEntity player, List<Text> tooltip) {
-        tooltip.add(Text.literal("• Upgraded Staff (1.2x+): ").formatted(Formatting.GOLD)
+        tooltip.add(Text.literal("\u2022 Upgraded Staff (1.2x+): ").formatted(Formatting.GOLD)
                 .append(Text.literal("Summons 2 Vexes instead of 1 (70 Mana)").formatted(Formatting.GRAY)));
     }
 

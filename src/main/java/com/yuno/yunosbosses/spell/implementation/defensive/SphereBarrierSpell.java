@@ -1,5 +1,7 @@
 package com.yuno.yunosbosses.spell.implementation.defensive;
 
+import com.yuno.yunosbosses.binding_vow.BindingVowManager;
+import com.yuno.yunosbosses.binding_vow.BloodForManaBindingVow;
 import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.network.BarrierPayload;
 import com.yuno.yunosbosses.spell.Spell;
@@ -8,6 +10,7 @@ import com.yuno.yunosbosses.util.BarrierManager;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -25,6 +28,7 @@ public class SphereBarrierSpell extends Spell {
     }
 
     private static final float BASE_MANA_COST = 35.0F;
+    private static final int COOLDOWN_TICKS = 600; // 30 seconds
     public static final Identifier SPHERE_BARRIER_TEXTURE = Identifier.of("yunosbosses", "textures/effect/barrier.png");
 
     @Override
@@ -37,7 +41,13 @@ public class SphereBarrierSpell extends Spell {
         if (!world.isClient && world instanceof ServerWorld serverWorld) {
             // Fail if the caster has an active Domain
             if (BarrierManager.hasActiveDomain(caster.getUuid())) {
-                ModEntityComponents.MANA.get(caster).addMana(getManaCost(caster));
+                if (caster instanceof PlayerEntity player) {
+                    player.sendMessage(Text.literal("\u00a7cCannot cast Sphere Barrier while your Domain is active!\u00a7r"), true);
+                    // Only refund base mana if Blood for Mana is not active to prevent HP -> free mana conversion
+                    if (!BindingVowManager.hasVow(player, BloodForManaBindingVow.ID)) {
+                        ModEntityComponents.MANA.get(caster).addMana(getManaCost(caster));
+                    }
+                }
                 return;
             }
 
@@ -107,5 +117,10 @@ public class SphereBarrierSpell extends Spell {
     @Override
     public float getManaCost(LivingEntity caster) {
         return BASE_MANA_COST;
+    }
+
+    @Override
+    public int getCooldownTicks(LivingEntity caster) {
+        return COOLDOWN_TICKS;
     }
 }

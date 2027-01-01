@@ -147,6 +147,16 @@ public class SpellCastHelper {
             return false;
         }
 
+        if (spell == ModSpells.SPHERE_BARRIER && BarrierManager.hasActiveDomain(player.getUuid())) {
+            player.sendMessage(Text.literal("\u00a7cCannot cast Sphere Barrier while your Domain is active!\u00a7r"), true);
+            return false;
+        }
+
+        if (spell == ModSpells.SIMPLE_DOMAIN && SimpleDomainManager.hasActiveSimpleDomain(player.getUuid())) {
+            player.sendMessage(Text.literal("\u00a7cSimple Domain is already active!\u00a7r"), true);
+            return false;
+        }
+
         if (spell == ModSpells.SHRINE) {
             if (player.isSneaking() && spellComponent.getMeter(spell) < 100) {
                 player.sendMessage(Text.literal("\u00a7cDivine Flame is sealed!\u00a7r"), true);

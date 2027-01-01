@@ -34,7 +34,7 @@ public class SpellChargeHudOverlay implements HudRenderCallback {
                 Spell activeSpell = component.getActiveSpell();
 
                 // Only show HUD if the spell can be charged
-                if (activeSpell != null && activeSpell.canBeCharged()) {
+                if (activeSpell != null && activeSpell.canBeCharged(player)) {
                     isCharging = true;
 
                     // Calculate charge level using the same logic as the StaffItem

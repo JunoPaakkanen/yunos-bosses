@@ -1,6 +1,8 @@
 package com.yuno.yunosbosses.util;
 
+import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.network.SimpleDomainPayload;
+import com.yuno.yunosbosses.spell.ModSpells;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
@@ -25,6 +27,9 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class SimpleDomainManager {
+    private static final float DEFAULT_MAX_INTEGRITY = 40.0F;
+    private static final int POST_EXPIRY_COOLDOWN_TICKS = 60; // 3 seconds
+
     public static class SimpleDomainInstance {
         private final UUID casterUuid;
         private final RegistryKey<World> worldKey;
@@ -112,6 +117,22 @@ public class SimpleDomainManager {
         ACTIVE_SIMPLE_DOMAINS_CLIENT.clear();
     }
 
+    public static boolean hasActiveSimpleDomain(UUID casterUuid) {
+        if (casterUuid == null) return false;
+        for (SimpleDomainInstance inst : ACTIVE_SIMPLE_DOMAINS) {
+            if (inst.casterUuid.equals(casterUuid)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void applyPostExpiryCooldown(Entity caster) {
+        if (caster instanceof LivingEntity living) {
+            ModEntityComponents.SPELL_DATA.get(living).setSpellCooldown(ModSpells.SIMPLE_DOMAIN, POST_EXPIRY_COOLDOWN_TICKS);
+        }
+    }
+
     /**
      * Immediately removes any active Simple Domain owned by the given caster and notifies clients in that dimension.
      * Used on player disconnect and dimension change.
@@ -157,7 +178,7 @@ public class SimpleDomainManager {
         ACTIVE_SIMPLE_DOMAINS.removeIf(inst -> inst.casterUuid.equals(caster.getUuid()));
 
         SimpleDomainInstance instance = new SimpleDomainInstance(
-                caster.getUuid(), world.getRegistryKey(), center, radius, durationTicks, 140.0F);
+                caster.getUuid(), world.getRegistryKey(), center, radius, durationTicks, DEFAULT_MAX_INTEGRITY);
         ACTIVE_SIMPLE_DOMAINS.add(instance);
 
         // Sync active simple domain to clients in this world for persistent edge circle rendering
@@ -216,6 +237,7 @@ public class SimpleDomainManager {
                     sendSyncPacket(world, inst.casterUuid, inst.center, inst.radius, 0, false);
 
                     Entity caster = world.getEntity(inst.casterUuid);
+                    applyPostExpiryCooldown(caster);
                     if (caster instanceof PlayerEntity player) {
                         player.sendMessage(Text.literal("\u00a7c[Simple Domain] Shattered under the domain's overwhelming output!\u00a7r"), true);
                     }
@@ -260,6 +282,7 @@ public class SimpleDomainManager {
 
             // 2. Stepped outside simple domain circle stance
             if (caster.getPos().distanceTo(inst.center) > inst.radius + 1.2) {
+                applyPostExpiryCooldown(caster);
                 if (caster instanceof PlayerEntity player) {
                     player.sendMessage(Text.literal("\u00a7cSimple Domain dissolved! You stepped outside the stance.\u00a7r"), true);
                 }
@@ -278,6 +301,7 @@ public class SimpleDomainManager {
             // 4. Tick remaining time
             inst.remainingTicks--;
             if (inst.remainingTicks <= 0) {
+                applyPostExpiryCooldown(caster);
                 if (caster instanceof PlayerEntity player) {
                     player.sendMessage(Text.literal("\u00a77[Simple Domain] Expired.\u00a7r"), true);
                 }

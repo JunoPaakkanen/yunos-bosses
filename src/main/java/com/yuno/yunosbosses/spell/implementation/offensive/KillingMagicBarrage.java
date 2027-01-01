@@ -33,15 +33,15 @@ public class KillingMagicBarrage extends KillingMagic {
     // Zoltraak Barrage Constants
     private static final int BEAM_COUNT = 8;
     private static final int DELAY_BETWEEN_BEAMS = 2; // Every 2 ticks a new beam fires
-    private static final float BASE_DAMAGE = 5.0F;
+    private static final float BASE_DAMAGE = 4.0F;
     private static final float BARRAGE_MANA = 70.0F;
 
     // Converging Zoltraak Alt-Cast Constants
     public static final int CONVERGING_WINDOW_TICKS = 20; // 1.0 second window
     public static final int MAX_CONVERGING_CIRCLES = 5;   // 2 initial + up to 3 recasts
     private static final float CONVERGING_INITIAL_MANA = 60.0F;
-    private static final float CONVERGING_RECAST_MANA = 10.0F;
-    private static final float CONVERGING_BEAM_DAMAGE = 15.0F;
+    private static final float CONVERGING_RECAST_MANA = 25.0F;
+    private static final float CONVERGING_BEAM_DAMAGE = 12.0F;
 
     public KillingMagicBarrage(Identifier id, SpellRarity rarity) {
         super(id, rarity);
@@ -50,6 +50,11 @@ public class KillingMagicBarrage extends KillingMagic {
     @Override
     public boolean canBeCharged() {
         return false;
+    }
+
+    @Override
+    public int getCooldownTicks(LivingEntity caster) {
+        return 40;
     }
 
     @Override
@@ -68,7 +73,7 @@ public class KillingMagicBarrage extends KillingMagic {
 
     @Override
     public Text getManaCostTooltip(PlayerEntity player) {
-        return Text.literal("Mana Cost: 70 (Barrage) / 60 + 10 (Converging)").formatted(Formatting.AQUA);
+        return Text.literal("Mana Cost: 70 (Barrage) / 60 + 25 (Converging)").formatted(Formatting.AQUA);
     }
 
     @Override
@@ -135,7 +140,7 @@ public class KillingMagicBarrage extends KillingMagic {
         // Visual hand swing
         caster.swingHand(Hand.MAIN_HAND, true);
 
-        // Rapid machine-gun killing magic stream: 10 beams fired in rapid succession
+        // Rapid machine-gun killing magic stream: 8 beams fired in rapid succession
         for (int i = 0; i < BEAM_COUNT; i++) {
             final int shotIndex = i;
             Runnable shotAction = () -> {
@@ -195,7 +200,8 @@ public class KillingMagicBarrage extends KillingMagic {
                         1.1F,     // impactRadius
                         1.90F + (world.random.nextFloat() * 0.15F), // soundPitch
                         0.04F,    // knockbackHoriz (gentle suppression, keeps target in firing line)
-                        0.0F      // knockbackVert (no vertical launch)
+                        0.0F,     // knockbackVert (no vertical launch)
+                        true      // bypassInvulnerability so rapid salvo beams all register damage
                 );
             };
 
@@ -375,7 +381,8 @@ public class KillingMagicBarrage extends KillingMagic {
                 1.4F,         // impactRadius
                 1.15F,        // soundPitch
                 0.25F,        // knockbackHoriz
-                0.06F         // knockbackVert
+                0.06F,        // knockbackVert
+                true          // bypassInvulnerability so all simultaneous converging beams register damage
         );
     }
 

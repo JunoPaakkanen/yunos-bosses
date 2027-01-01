@@ -51,6 +51,10 @@ public abstract class Spell {
 
     public abstract boolean canBeCharged();
 
+    public boolean canBeCharged(LivingEntity caster) {
+        return canBeCharged();
+    }
+
     public float getManaCost(LivingEntity caster) {
         return 10.0F;
     }

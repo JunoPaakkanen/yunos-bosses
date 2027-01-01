@@ -59,6 +59,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class DomainExpansionShrine extends DomainExpansion {
 
     public static final Identifier SHRINE_TEXTURE = Identifier.of("yunosbosses", "textures/domain_expansion/shrine.png");
+    private static final float ALT_CAST_TELEPORT_MANA = 10.0F;
 
     public DomainExpansionShrine(Identifier id, SpellRarity rarity) {
         super(id, castAnimation, rarity);
@@ -398,6 +399,33 @@ public class DomainExpansionShrine extends DomainExpansion {
     }
 
     @Override
+    public boolean canBeCharged(LivingEntity caster) {
+        if (caster instanceof PlayerEntity player) {
+            SpellComponent component = ModEntityComponents.SPELL_DATA.get(player);
+            if (component.hasAltCastWindow(this)) {
+                return false;
+            }
+        }
+        return canBeCharged();
+    }
+
+    @Override
+    public float getManaCost(LivingEntity caster) {
+        if (caster instanceof PlayerEntity player) {
+            SpellComponent component = ModEntityComponents.SPELL_DATA.get(player);
+            if (component.hasAltCastWindow(this)) {
+                return ALT_CAST_TELEPORT_MANA;
+            }
+        }
+        return super.getManaCost(caster);
+    }
+
+    @Override
+    public Text getManaCostTooltip(PlayerEntity player) {
+        return Text.literal("Mana Cost: 250 (Domain) / 10 (Shrine Teleport)").formatted(Formatting.AQUA);
+    }
+
+    @Override
     public void appendVariantTooltips(PlayerEntity player, List<Text> tooltip) {
         boolean unlockedOpen = player != null && ModEntityComponents.SPELL_DATA.get(player).unlockedOpenDomain();
         if (unlockedOpen) {
@@ -409,7 +437,7 @@ public class DomainExpansionShrine extends DomainExpansion {
                     .append(Text.literal("(Locked)").formatted(Formatting.DARK_GRAY)));
         }
         tooltip.add(Text.literal("\u2022 Recast (Alt-Cast): ").formatted(Formatting.GOLD)
-                .append(Text.literal("Teleports atop the central Shrine within 5s").formatted(Formatting.GRAY)));
+                .append(Text.literal("Teleports atop the central Shrine within 5s (10 Mana)").formatted(Formatting.GRAY)));
     }
 
     @Override

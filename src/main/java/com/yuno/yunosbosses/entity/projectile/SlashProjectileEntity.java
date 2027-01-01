@@ -164,7 +164,7 @@ public class SlashProjectileEntity extends ProjectileEntity {
         // 1. Point-blank severance bonus (within 2.5m of owner)
         boolean isPointBlank = owner != null && owner.distanceTo(target) <= 2.5;
         if (isPointBlank) {
-            damage *= 1.35f;
+            damage *= 1.20f;
         }
 
         // 2. "Visualization: Cloth/Shields Can Be Cut" (Bypass & Disable Shields)

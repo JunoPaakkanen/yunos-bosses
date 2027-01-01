@@ -3,6 +3,7 @@ package com.yuno.yunosbosses.event;
 import com.yuno.yunosbosses.component.ModEntityComponents;
 import com.yuno.yunosbosses.component.SpellComponent;
 import com.yuno.yunosbosses.effect.ModEffects;
+import com.yuno.yunosbosses.item.custom.StaffItem;
 import com.yuno.yunosbosses.network.CastSpellPayload;
 import com.yuno.yunosbosses.network.DomainClashInputPayload;
 import com.yuno.yunosbosses.network.SpellCyclePayload;
@@ -73,7 +74,8 @@ public class ModKeybindings {
         // Listen for the keypress every client tick
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (spellCycleKey.wasPressed()) {
-                if (client.player == null || !client.player.isAlive() || client.player.isSpectator()) continue;
+                if (client.player == null || !client.player.isAlive() || client.player.isSpectator()
+                        || StaffItem.isChargingStaff(client.player)) continue;
                 // Send the payload
                 ClientPlayNetworking.send(new SpellCyclePayload());
                 // Play subtle UI click sound for feedback
@@ -93,7 +95,8 @@ public class ModKeybindings {
                 }
             }
             while (openSpellInventoryKey.wasPressed()) {
-                if (client.player != null && client.player.isAlive() && !client.player.isSpectator()) {
+                if (client.player != null && client.player.isAlive() && !client.player.isSpectator()
+                        && !StaffItem.isChargingStaff(client.player)) {
                     client.setScreen(new SpellInventoryScreen());
                 }
             }
